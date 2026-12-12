@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/routing";
 import { Hero } from "@/components/Hero";
 import { TrustStrip } from "@/components/TrustStrip";
@@ -9,14 +9,20 @@ import { BeeIcon } from "@/components/Hex";
 async function FeaturedProducts() {
   const t = await getTranslations("Home");
   try {
-    const { products } = await getProducts(1, 8);
+    // Featured products first (ticked in webdz), completed with the newest ones.
+    const [featured, newest] = await Promise.all([
+      getProducts({ featured: true, limit: 8 }),
+      getProducts({ limit: 8 }),
+    ]);
+    const seen = new Set(featured.products.map((p) => p._id));
+    const products = [...featured.products, ...newest.products.filter((p) => !seen.has(p._id))].slice(0, 8);
     if (products.length === 0) {
       return <p className="text-center text-espresso/60 py-12">{t("noProducts")}</p>;
     }
     return (
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {products.slice(0, 8).map((p) => (
-          <ProductCard key={p.id} product={p} />
+        {products.map((p) => (
+          <ProductCard key={p._id} product={p} />
         ))}
       </div>
     );
@@ -25,7 +31,11 @@ async function FeaturedProducts() {
   }
 }
 
-export default async function HomePage() {
+// Served from cache, refreshed in the background at most once a minute (ISR).
+export const revalidate = 60;
+
+export default async function HomePage({ params: { locale } }: { params: { locale: string } }) {
+  setRequestLocale(locale);
   const t = await getTranslations("Home");
 
   return (

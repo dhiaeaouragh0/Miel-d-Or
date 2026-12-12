@@ -1,48 +1,62 @@
 "use client";
 
-import { useRef } from "react";
-import { sendContact } from "@/lib/contact";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Loader2 } from "lucide-react";
+import { sendContact } from "@/lib/contact";
 
 export function ContactForm() {
   const t = useTranslations("Contact");
   const formRef = useRef<HTMLFormElement>(null);
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   async function action(formData: FormData) {
-    await sendContact(formData);
-
-    formRef.current?.reset();
-    alert("DONE تم إرسال رسالتك بنجاح. سنقوم بالرد عليك في أقرب وقت ممكن");
+    setState("sending");
+    try {
+      const res = await sendContact(formData);
+      if (res.success) {
+        formRef.current?.reset();
+        setState("sent");
+      } else {
+        setState("error");
+      }
+    } catch {
+      setState("error");
+    }
   }
 
+  const input = "mt-1 w-full rounded-md border border-gold/30 px-3 py-2 focus-ring bg-white";
+
   return (
-    <form
-      ref={formRef}
-      action={action}
-      className="bg-white border border-gold/10 rounded-xl p-6 space-y-4 h-fit"
-    >
+    <form ref={formRef} action={action} className="bg-white border border-gold/10 rounded-xl p-6 space-y-4 h-fit">
       <div>
-        <label>{t("formName")}</label>
-        <input name="name" required className="mt-1 w-full rounded-md border px-3 py-2" />
+        <label className="text-sm font-medium text-espresso">{t("formName")}</label>
+        <input name="name" required maxLength={100} autoComplete="name" className={input} />
+      </div>
+      <div>
+        <label className="text-sm font-medium text-espresso">{t("formEmail")}</label>
+        <input name="email" required type="email" maxLength={200} autoComplete="email" className={input} />
+      </div>
+      <div>
+        <label className="text-sm font-medium text-espresso">{t("formMessage")}</label>
+        <textarea name="message" required rows={4} maxLength={5000} className={input} />
       </div>
 
-      <div>
-        <label>{t("formEmail")}</label>
-        <input name="email" required type="email" className="mt-1 w-full rounded-md border px-3 py-2" />
-      </div>
+      {state === "sent" && (
+        <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-2">{t("sent")}</p>
+      )}
+      {state === "error" && (
+        <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">{t("sendError")}</p>
+      )}
 
-      <div>
-        <label>{t("formMessage")}</label>
-        <textarea name="message" required rows={4} className="mt-1 w-full rounded-md border px-3 py-2" />
-      </div>
-
-      <button type="submit" className="btn-primary w-full">
+      <button
+        type="submit"
+        disabled={state === "sending"}
+        className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-60"
+      >
+        {state === "sending" && <Loader2 className="w-4 h-4 animate-spin" />}
         {t("send")}
       </button>
-
-      {/* <p className="text-xs text-espresso/40">
-        {t("formNote")}
-      </p> */}
     </form>
   );
 }

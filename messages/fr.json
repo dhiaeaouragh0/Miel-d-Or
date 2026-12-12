@@ -1,8 +1,9 @@
 {
   "Announcement": {
-    "shipping": "Livraison offerte dès 30000 DA d'achat",
+    "shipping": "Livraison offerte dès {threshold} d'achat",
     "natural": "Miel 100% pur et naturel",
-    "rating": "Avis clients 4.8/5"
+    "rating": "Avis clients 4.8/5",
+    "cod": "Paiement à la livraison partout en Algérie"
   },
   "Nav": {
     "home": "Accueil",
@@ -48,7 +49,8 @@
   "Product": {
     "featured": "Vedette",
     "viewProduct": "Voir le produit →",
-    "from": "À partir de"
+    "from": "À partir de",
+    "soldOut": "Épuisé"
   },
   "Boutique": {
     "eyebrow": "BOUTIQUE",
@@ -60,7 +62,10 @@
     "sortPriceDesc": "Prix décroissant",
     "apply": "Appliquer",
     "noProducts": "Aucun produit disponible pour le moment.",
-    "loadError": "Impossible de charger les produits pour le moment."
+    "loadError": "Impossible de charger les produits pour le moment.",
+    "allCategories": "Tous",
+    "searchPlaceholder": "Rechercher…",
+    "sortNewest": "Nouveautés"
   },
   "ProductPage": {
     "quantity": "Quantité",
@@ -71,17 +76,21 @@
     "added": "Ajouté ✓",
     "relatedTitle": "Vous aimerez aussi",
     "notFound": "Produit introuvable.",
-    "loadError": "Impossible de charger ce produit pour le moment. Veuillez réessayer plus tard."
+    "loadError": "Impossible de charger ce produit pour le moment. Veuillez réessayer plus tard.",
+    "unavailable": "Combinaison indisponible"
   },
   "Cart": {
     "title": "Mon panier",
     "empty": "Votre panier est vide",
     "emptyDesc": "Découvrez nos miels d'exception et faites votre choix.",
     "viewShop": "Voir la boutique",
-    "singleItemNotice": "Chaque commande ne peut contenir qu'un seul produit à la fois. Cliquez sur « Commander » pour finaliser un article — vous pourrez ensuite revenir commander les autres.",
     "order": "Commander",
     "remove": "Retirer",
-    "totalEstimate": "Total estimé (hors livraison)"
+    "totalEstimate": "Total estimé (hors livraison)",
+    "freeShippingHint": "Plus que {remaining} pour profiter de la livraison offerte.",
+    "freeShippingReached": "La livraison vous est offerte !",
+    "continueShopping": "Continuer mes achats",
+    "checkout": "Passer la commande"
   },
   "Checkout": {
     "title": "Finaliser ma commande",
@@ -95,7 +104,7 @@
     "deliveryHome": "Domicile",
     "deliveryAgency": "Agence",
     "address": "Adresse",
-    "addressPlaceholder": "Rue, quartier, ville…",
+    "addressPlaceholder": "Rue, quartier, n° de maison…",
     "note": "Note (optionnel)",
     "notePlaceholder": "Instructions de livraison, etc.",
     "confirm": "Confirmer la commande",
@@ -103,8 +112,8 @@
     "subtotal": "Sous-total",
     "shipping": "Livraison",
     "total": "Total",
-    "confirmedTitle": "Commande confirmée !",
-    "confirmedDesc": "Merci pour votre confiance. Un email de confirmation vous a été envoyé.",
+    "confirmedTitle": "Merci, votre commande est enregistrée !",
+    "confirmedDesc": "Nous allons vous appeler au {phone} pour la confirmer avant l'envoi.",
     "orderNumber": "Numéro de commande",
     "status": "Statut",
     "loading": "Chargement…",
@@ -117,8 +126,23 @@
       "phone": "Numéro invalide (ex: 0551234567).",
       "email": "Email invalide.",
       "wilaya": "Veuillez choisir une wilaya.",
-      "address": "Veuillez indiquer une adresse complète."
-    }
+      "address": "Veuillez indiquer votre adresse.",
+      "commune": "Veuillez indiquer votre commune."
+    },
+    "commune": "Commune",
+    "communePlaceholder": "Ex : Kouba",
+    "optional": "optionnel",
+    "agenceHint": "Vous récupérez votre colis au bureau du transporteur de votre wilaya : pas besoin d'adresse. Nous vous appelons pour confirmer.",
+    "free": "Offerte",
+    "freeShippingApplied": "Livraison offerte dès {threshold} : elle vous est offerte !",
+    "freeShippingHint": "Livraison offerte dès {threshold} (plus que {remaining}).",
+    "emptyCart": "Votre panier est vide.",
+    "continueShopping": "Voir la boutique",
+    "outOfStock": "Un produit n'est plus disponible en quantité suffisante.",
+    "confirmedEmail": "Un récapitulatif a été envoyé à {email}.",
+    "backHome": "Retour à l'accueil",
+    "cod": "Paiement à la livraison : vous payez à la réception du colis.",
+    "editCart": "Modifier le panier"
   },
   "Footer": {
     "tagline": "Miel 100% naturel, récolté avec soin par des apiculteurs passionnés à travers l'Algérie.",
@@ -135,7 +159,9 @@
     "newsletterTitle": "Newsletter",
     "newsletterDesc": "Recevez nos offres et nouveautés.",
     "emailPlaceholder": "Votre email",
-    "copyright": "Miel d'Or — Naturellement bon"
+    "copyright": "Miel d'Or — Naturellement bon",
+    "delivery": "Livraison & retours",
+    "contactTitle": "Nous contacter"
   },
   "About": {
     "eyebrow": "NOTRE HISTOIRE",
@@ -165,7 +191,9 @@
     "formEmail": "Email",
     "formMessage": "Message",
     "send": "Envoyer le message",
-    "formNote": "Ce formulaire est un placeholder — branchez-le à votre service d'emailing préféré (Resend, mailto, etc.)."
+    "formNote": "Ce formulaire est un placeholder — branchez-le à votre service d'emailing préféré (Resend, mailto, etc.).",
+    "sent": "Merci ! Votre message a bien été envoyé, nous vous répondrons rapidement.",
+    "sendError": "Le message n'a pas pu être envoyé. Merci de réessayer ou de nous appeler."
   },
   "NotFound": {
     "title": "Page introuvable",
@@ -174,5 +202,23 @@
   },
   "LocaleSwitcher": {
     "label": "Langue"
+  },
+  "Delivery": {
+    "eyebrow": "LIVRAISON",
+    "title": "Livraison & retours",
+    "subtitle": "Nous livrons dans toutes les wilayas, à domicile ou au bureau du transporteur. Vous payez à la réception.",
+    "howTitle": "Comment ça marche",
+    "how1": "Vous passez commande sur le site, sans créer de compte.",
+    "how2": "Nous vous appelons pour confirmer la commande et l'adresse.",
+    "how3": "Votre colis est expédié et vous payez le livreur à la réception.",
+    "freeTitle": "Livraison offerte",
+    "freeText": "La livraison est offerte pour toute commande à partir de {threshold}.",
+    "returnsTitle": "Retours",
+    "returnsText": "Un problème avec votre commande ? Contactez-nous dans les 48 h suivant la réception et nous trouverons une solution ensemble.",
+    "contactCta": "Nous contacter",
+    "pricesTitle": "Tarifs par wilaya",
+    "colWilaya": "Wilaya",
+    "colHome": "Domicile",
+    "colAgency": "Agence"
   }
 }

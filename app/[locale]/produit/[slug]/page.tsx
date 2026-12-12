@@ -1,53 +1,56 @@
-import { getTranslations } from "next-intl/server";
-import { getProductBySlug, getProducts } from "@/lib/api";
-import { ProductOptions } from "@/components/ProductOptions";
-import { ProductCard } from "@/components/ProductCard";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { getProductBySlug, getProducts } from "@/lib/api";
+import type { Product } from "@/lib/types";
+import { ProductOptions } from "@/components/ProductOptions";
+import { ProductCard } from "@/components/ProductCard";
+import { productImage } from "@/lib/utils";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { slug: string };
-}): Promise<Metadata> {
+// Rendered on the first visit, then served from cache and refreshed in the
+// background at most once a minute (ISR). Stock is checked again by the
+// backend when the order is placed.
+export const revalidate = 60;
+export function generateStaticParams() {
+  return [];
+}
+
+type Params = { params: { slug: string; locale: string } };
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
   try {
-    const product = await getProductBySlug(params.slug);
+    const product = await getProductBySlug(decodeURIComponent(params.slug));
     if (!product) return { title: "Produit introuvable" };
-    const image = product.variants?.[0]?.images?.[0] ?? product.image;
+    const description =
+      product.description?.replace(/\s+/g, " ").trim().slice(0, 160) || `Découvrez ${product.name} chez Miel d'Or.`;
+    const image = productImage(product);
     return {
       title: product.name,
-      description: product.description ?? `Découvrez ${product.name} chez Miel d'Or.`,
-      openGraph: {
-        title: product.name,
-        description: product.description,
-        images: image ? [image] : undefined,
-      },
+      description,
+      openGraph: { title: product.name, description, images: image ? [image] : undefined },
     };
   } catch {
     return { title: "Produit" };
   }
 }
 
-export default async function ProductPage({ params }: { params: { slug: string } }) {
+export default async function ProductPage({ params }: Params) {
+  setRequestLocale(params.locale);
   const t = await getTranslations("ProductPage");
 
-  let product;
+  let product: Product | null;
   try {
-    product = await getProductBySlug(params.slug);
+    product = await getProductBySlug(decodeURIComponent(params.slug));
   } catch {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-24 text-center text-espresso/60">
-        {t("loadError")}
-      </div>
-    );
+    return <div className="max-w-3xl mx-auto px-4 py-24 text-center text-espresso/60">{t("loadError")}</div>;
   }
-
   if (!product) notFound();
 
-  let related: Awaited<ReturnType<typeof getProducts>>["products"] = [];
+  let related: Product[] = [];
   try {
-    const res = await getProducts(1, 8);
-    related = res.products.filter((p) => p.id !== product!.id).slice(0, 4);
+    const categoryId = typeof product.category === "string" ? product.category : product.category?._id;
+    const res = await getProducts({ limit: 5, category: categoryId || undefined });
+    related = res.products.filter((p) => p._id !== product!._id).slice(0, 4);
   } catch {
     related = [];
   }
@@ -61,7 +64,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
           <h2 className="font-serif text-2xl text-espresso mb-8">{t("relatedTitle")}</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
             {related.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard key={p._id} product={p} />
             ))}
           </div>
         </section>

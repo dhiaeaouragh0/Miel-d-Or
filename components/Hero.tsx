@@ -13,10 +13,11 @@ export function Hero() {
       {/* Image */}
       <div className="absolute inset-y-0 end-0 w-full lg:w-[75%]">
         <Image
-          src="https://res.cloudinary.com/djwoqenw6/image/upload/v1782359680/her-sec-clean_ogahi9.png"
+          src="/images/hero.webp"
           alt="Miel d'Or"
           fill
           priority
+          sizes="(max-width: 1024px) 100vw, 75vw"
           className="object-cover object-center"
           style={{
             transform: isRtl ? "scaleX(-1)" : "scaleX(1)",

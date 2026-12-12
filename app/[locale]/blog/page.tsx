@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import Image from "next/image";
 import { Link } from "@/i18n/routing";
 import type { Metadata } from "next";
@@ -9,7 +9,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-export default async function BlogPage() {
+export default async function BlogPage({ params: { locale } }: { params: { locale: string } }) {
+  setRequestLocale(locale);
   const t = await getTranslations("Blog");
 
   return (
@@ -26,7 +27,7 @@ export default async function BlogPage() {
             className="block bg-white border border-gold/10 rounded-xl overflow-hidden hover:shadow-lg transition-shadow focus-ring"
           >
             <div className="relative aspect-[4/3]">
-              <Image src={post.image} alt={post.title} fill className="object-cover" />
+              <Image src={post.image} alt={post.title} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover" />
             </div>
             <div className="p-5">
               <div className="text-xs text-espresso/50 mb-2">

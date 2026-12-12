@@ -1,60 +1,56 @@
 # Miel d'Or — Storefront
 
-Customer-facing storefront for the Miel d'Or honey store, built with Next.js 14
-(App Router) + TypeScript + Tailwind CSS, consuming the existing backend at
-`https://bc.dhiae.space`.
+Customer-facing storefront for the Miel d'Or honey store (https://miel.dhiae.space),
+built with Next.js 14 (App Router) + TypeScript + Tailwind CSS + next-intl (fr/ar).
 
-## Getting started
+## Backend: the multi-tenant SaaS
+
+Products, categories, delivery prices, orders and the store settings come from
+`backend-saas` (https://saas.dhiae.space), store slug **`miel-dor`**
+(`NEXT_PUBLIC_STORE_SLUG`). Everything is managed in the admin panel
+https://webdz.dhiae.space:
+
+- products / categories / stock → the "Nos Miels" menu and the shop filters
+- Paramètres → Contact: phone, WhatsApp, public email, address, social links
+  (an empty field hides it on the site; changes show within ~5 min)
+- Paramètres → Livraison: free-shipping threshold (also shown in the top bar)
+- Paramètres → Pixels: Facebook / TikTok pixels
+
+Orders are sent as `items[]` (whole cart, or one product with "Commander
+maintenant"), with the store slug and the ad-tracking ids (`lib/pixels.ts`).
+The backend re-checks stock, prices, free shipping and anti-fraud.
+
+## Deploy
 
 ```bash
-npm install
-cp .env.example .env.local   # NEXT_PUBLIC_API_BASE_URL defaults to the live API
-npm run dev
+./deploy.sh   # builds into .next-new, swaps, restarts pm2 "miel2-site" (port 4005), rolls back on failure
 ```
 
-Open http://localhost:3000.
+Do not run a plain `npm run build` while the site is live. Pages are cached
+(ISR): home and product pages 60 s, contact/livraison 5 min; the shop is dynamic.
 
-## ⚠️ Important: verify the API shapes before going live
-
-This project was built **without live access to `https://bc.dhiae.space`**
-(no outbound network access in the build sandbox), so all TypeScript types and
-the API client (`lib/api.ts`, `lib/types.ts`) were written strictly from the
-field names and JSON sample described in the project brief:
-
-- `Product`, `ProductVariant`, `OptionType` — inferred from the brief's
-  description of `optionTypes`, `variant.attributes`, `basePrice`, `isFeatured`, etc.
-- `ShippingWilaya` — assumed shape `{ nom, prixDomicile, prixAgence }`.
-- `CreateOrderPayload` / order response — taken directly from the JSON sample
-  in the brief.
-- **Single-product lookup**: the brief wasn't certain whether
-  `GET /api/products/:slug` exists, so `getProductBySlug` / `getProductById`
-  currently scan paginated `/api/products` results client/server-side. If a
-  dedicated endpoint exists, replace the loop in `lib/api.ts` with a direct
-  `request<Product>('/api/products/' + slug)` call — it'll be faster and you
-  won't need to scan all pages.
-
-**Before deploying**, run the app against the live API and check the network
-tab / server logs for any field mismatches (e.g. if the backend uses
-`name` vs `nom` for wilaya, or `optionTypes` is nested differently) — adjust
-`lib/types.ts` and `lib/api.ts` accordingly. Everything else in the app reads
-from those two files, so fixes there propagate everywhere.
+`.env` (not in git, see `.env.example`): API URL, store slug, and
+`RESEND_API_KEY` / `CONTACT_EMAIL` for the contact form.
 
 ## Structure
 
 ```
 app/
   page.tsx                  Home
-  boutique/page.tsx         Shop grid + pagination + sort
+  boutique/page.tsx         Shop: categories, search, sort, pagination (server side)
   produit/[slug]/page.tsx   Product detail (variant selector, gallery)
-  commander/page.tsx        Checkout (single product, cash-on-delivery)
+  commander/page.tsx        Checkout: whole cart or one product, cash-on-delivery
   panier/page.tsx           Client-side cart (localStorage)
+  livraison/page.tsx        Delivery prices per wilaya + free-shipping rule
   a-propos/page.tsx         Brand story
   blog/, blog/[slug]/       Placeholder blog (static data in lib/blog-data.ts)
   contact/page.tsx          Contact info + placeholder form
 components/                 Header, Footer, Hero, ProductCard, ProductOptions, Hex…
 context/CartContext.tsx     Cart state (localStorage-backed)
-lib/api.ts                  Typed fetch client for the backend
+lib/api.ts                  Typed fetch client for backend-saas (?store=miel-dor)
 lib/types.ts                Shared TypeScript types — single source of truth
+lib/contacts.ts             Store contacts from the SaaS (with fallback values)
+lib/pixels.ts               Facebook / TikTok pixels (shared with Miska)
 lib/utils.ts                Price formatting, Algerian phone regex
 ```
 

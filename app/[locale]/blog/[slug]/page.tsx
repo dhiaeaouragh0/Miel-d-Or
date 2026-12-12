@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { setRequestLocale } from "next-intl/server";
 import { blogPosts } from "@/lib/blog-data";
 
 export function generateStaticParams() {
@@ -17,7 +18,8 @@ export async function generateMetadata({
   return { title: post.title, description: post.excerpt };
 }
 
-export default function BlogPostPage({ params }: { params: { slug: string } }) {
+export default function BlogPostPage({ params }: { params: { slug: string; locale: string } }) {
+  setRequestLocale(params.locale);
   const post = blogPosts.find((p) => p.slug === params.slug);
   if (!post) notFound();
 
@@ -32,7 +34,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
       </div>
       <h1 className="font-serif text-3xl sm:text-4xl text-espresso mb-6">{post.title}</h1>
       <div className="relative aspect-[16/9] rounded-xl overflow-hidden mb-8">
-        <Image src={post.image} alt={post.title} fill className="object-cover" />
+        <Image src={post.image} alt={post.title} fill sizes="(max-width: 768px) 100vw, 768px" className="object-cover" priority />
       </div>
       <p className="text-espresso/80 leading-relaxed text-lg">{post.content}</p>
     </article>

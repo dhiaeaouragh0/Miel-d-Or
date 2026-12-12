@@ -1,38 +1,34 @@
 import type {
+  Category,
+  CreateOrderPayload,
+  Order,
+  Product,
   ProductsResponse,
   ShippingWilaya,
-  CreateOrderPayload,
-  OrderResponse,
-  Product,
+  StoreInfo,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://bc.dhiae.space";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "https://saas.dhiae.space";
+/** Slug of this storefront's store inside the multi-tenant SaaS backend. */
+export const STORE = process.env.NEXT_PUBLIC_STORE_SLUG || "miel-dor";
 
 export class ApiError extends Error {
   status: number;
-  body?: unknown;
-  constructor(message: string, status: number, body?: unknown) {
+  constructor(message: string, status: number) {
     super(message);
     this.status = status;
-    this.body = body;
   }
 }
 
-async function request<T>(
-  path: string,
-  init?: RequestInit & { revalidate?: number }
-): Promise<T> {
+async function request<T>(path: string, init?: RequestInit & { revalidate?: number }): Promise<T> {
   const { revalidate, ...rest } = init ?? {};
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(rest.headers ?? {}),
-    },
-    next: revalidate !== undefined ? { revalidate } : undefined,
+    headers: { "Content-Type": "application/json", ...(rest.headers ?? {}) },
+    ...(revalidate !== undefined ? { next: { revalidate } } : {}),
   });
 
-  let body: unknown = undefined;
+  let body: unknown;
   try {
     body = await res.json();
   } catch {
@@ -40,69 +36,82 @@ async function request<T>(
   }
 
   if (!res.ok) {
-    const message =
-      (body as { message?: string; error?: string } | undefined)?.message ??
-      (body as { message?: string; error?: string } | undefined)?.error ??
-      `Erreur API (${res.status})`;
-    throw new ApiError(message, res.status, body);
+    const message = (body as { message?: string } | undefined)?.message || `Erreur API (${res.status})`;
+    throw new ApiError(message, res.status);
   }
-
   return body as T;
 }
 
-export async function getProducts(page = 1, limit = 12) {
-  const res = await request<ProductsResponse>(`/api/products?brand=miel&page=${page}&limit=${limit}`, {
-    revalidate: 60,
-  });
-  // Some backends return Mongo-style `_id` instead of `id` — normalize so the
-  // rest of the app can always rely on `product.id`.
-  res.products = res.products.map((p) => ({
-    ...p,
-    id: p.id ?? (p as Product & { _id?: string })._id ?? "",
-  }));
-  return res;
+const store = `store=${encodeURIComponent(STORE)}`;
+
+export type ProductSort = "newest" | "price_asc" | "price_desc";
+
+export function getProducts(params: {
+  page?: number;
+  limit?: number;
+  sort?: ProductSort;
+  category?: string; // id or slug
+  search?: string;
+  featured?: boolean;
+} = {}) {
+  const qs = new URLSearchParams({ store: STORE });
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.sort) qs.set("sort", params.sort);
+  if (params.category) qs.set("category", params.category);
+  if (params.search) qs.set("search", params.search);
+  if (params.featured) qs.set("isFeatured", "true");
+  return request<ProductsResponse>(`/products?${qs}`, { revalidate: 60 });
+}
+
+export function getProductById(id: string) {
+  return request<Product>(`/products/${encodeURIComponent(id)}?${store}`, { revalidate: 60 });
 }
 
 /**
- * Best-effort single product lookup by slug. The brief doesn't confirm a
- * dedicated `/api/products/:slug` endpoint, so this scans paginated results.
- * If the backend exposes a direct endpoint, swap this implementation for:
- *   request<Product>(`/api/products/${slug}`, { revalidate: 60 })
+ * Product pages use the slug in the URL. The SaaS has no slug endpoint, so the
+ * product is found with ?search= (which also matches slugs) and an exact match.
+ * An id in the URL is accepted too.
  */
 export async function getProductBySlug(slug: string): Promise<Product | null> {
-  let page = 1;
-  const limit = 50;
-  while (true) {
-    const { products, pagination } = await getProducts(page, limit);
-    const found = products.find((p) => p.slug === slug);
-    if (found) return found;
-    if (page >= pagination.totalPages) return null;
-    page += 1;
+  const { products } = await getProducts({ search: slug, limit: 50 });
+  const found = products.find((p) => p.slug === slug);
+  if (found) return found;
+  if (/^[0-9a-f]{24}$/i.test(slug)) {
+    try {
+      return await getProductById(slug);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   }
+  return null;
 }
 
-export async function getProductById(productId: string): Promise<Product | null> {
-  let page = 1;
-  const limit = 50;
-  while (true) {
-    const { products, pagination } = await getProducts(page, limit);
-    const found = products.find((p) => p.id === productId);
-    if (found) return found;
-    if (page >= pagination.totalPages) return null;
-    page += 1;
-  }
+/** Active categories, in the order set in the admin panel. */
+export async function getCategories(): Promise<Category[]> {
+  const cats = await request<Category[]>(`/categories?${store}`, { revalidate: 300 });
+  return cats
+    .filter((c) => c.isActive !== false)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 }
 
-export function getWilayas() {
-  return request<ShippingWilaya[]>(`/api/shipping-wilayas`, {
-    revalidate: 3600,
-  });
+/** Public store settings: contacts, free-shipping threshold, pixels. */
+export function getStoreInfo() {
+  return request<StoreInfo>(`/stores/by-slug/${encodeURIComponent(STORE)}`, { revalidate: 300 });
 }
 
-export function createOrder(payload: CreateOrderPayload) {
-  return request<OrderResponse>(`/api/orders`, {
+export async function getWilayas() {
+  const list = await request<ShippingWilaya[]>(`/shipping-wilayas?${store}`, { revalidate: 3600 });
+  return list.slice().sort((a, b) => a.numero - b.numero);
+}
+
+/** POST /api/orders answers { message, order } (also for a detected double submit). */
+export async function createOrder(payload: CreateOrderPayload): Promise<Order> {
+  const body = await request<{ order?: Order } & Partial<Order>>(`/orders`, {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, store: STORE }),
     cache: "no-store",
   });
+  return (body.order ?? body) as Order;
 }

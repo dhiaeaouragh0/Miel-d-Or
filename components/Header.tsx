@@ -2,30 +2,34 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Search, ShoppingBag, Menu, X, ChevronDown } from "lucide-react";
+import { ShoppingBag, Menu, X, ChevronDown } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { HexBadge, BeeIcon } from "./Hex";
 import { useCart } from "@/context/CartContext";
 import { LocaleSwitcher } from "./LocaleSwitcher";
+import { useStore } from "./StoreProvider";
 
 export function Header() {
   const t = useTranslations("Nav");
   const [open, setOpen] = useState(false);
-  const { lines } = useCart();
+  const { lines, hydrated } = useCart();
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
 
-  const nav = [
+  const { categories } = useStore();
+
+  // "Nos Miels" lists the store's categories (managed in webdz).
+  const nav: { label: string; href: string; children?: { label: string; href: string }[] }[] = [
     { label: t("home"), href: "/" },
     { label: t("shop"), href: "/boutique" },
-    {
-      label: t("honeys"),
-      href: "/boutique",
-      children: [
-        { label: t("honeyFlowers"), href: "/boutique?tag=fleurs" },
-        { label: t("honeyLavender"), href: "/boutique?tag=lavande" },
-        { label: t("honeyMountain"), href: "/boutique?tag=montagne" },
-      ],
-    },
+    ...(categories.length > 0
+      ? [
+          {
+            label: t("honeys"),
+            href: "/boutique",
+            children: categories.map((c) => ({ label: c.name, href: `/boutique?categorie=${encodeURIComponent(c.slug)}` })),
+          },
+        ]
+      : []),
     { label: t("about"), href: "/a-propos" },
     { label: t("blog"), href: "/blog" },
     { label: t("contact"), href: "/contact" },
@@ -59,7 +63,7 @@ export function Header() {
                   <div className="bg-white shadow-lg rounded-md py-2 min-w-[180px] border border-gold/10">
                     {item.children.map((c) => (
                       <Link
-                        key={c.label}
+                        key={c.href}
                         href={c.href}
                         className="block px-4 py-2 text-sm hover:bg-cream"
                       >
@@ -75,14 +79,13 @@ export function Header() {
 
         <div className="flex items-center gap-4 text-espresso">
           <LocaleSwitcher />
-          {/* <button aria-label={t("search")} className="hover:text-gold-dark focus-ring">
-            <Search className="w-5 h-5" />
-          </button> */}
           <Link href="/panier" aria-label={t("cart")} className="relative hover:text-gold-dark focus-ring">
             <ShoppingBag className="w-5 h-5" />
-            <span className="absolute -top-2 -end-2 bg-gold text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center">
-              {count}
-            </span>
+            {hydrated && count > 0 && (
+              <span className="absolute -top-2 -end-2 bg-gold text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center">
+                {count}
+              </span>
+            )}
           </Link>
           <button
             className="lg:hidden focus-ring"
@@ -97,14 +100,21 @@ export function Header() {
       {open && (
         <div className="lg:hidden border-t border-gold/10 px-4 py-4 space-y-3">
           {nav.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="block py-1 text-espresso"
-              onClick={() => setOpen(false)}
-            >
-              {item.label}
-            </Link>
+            <div key={item.label}>
+              <Link href={item.href} className="block py-1 text-espresso" onClick={() => setOpen(false)}>
+                {item.label}
+              </Link>
+              {item.children?.map((c) => (
+                <Link
+                  key={c.href}
+                  href={c.href}
+                  className="block py-1 ps-4 text-sm text-espresso/70"
+                  onClick={() => setOpen(false)}
+                >
+                  {c.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </div>
       )}

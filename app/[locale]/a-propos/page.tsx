@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { getTranslations } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
 import { HexBadge, BeeIcon } from "@/components/Hex";
 
@@ -8,7 +8,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-export default async function AProposPage() {
+export default async function AProposPage({ params: { locale } }: { params: { locale: string } }) {
+  setRequestLocale(locale);
   const t = await getTranslations("About");
 
   const values = [
@@ -31,6 +32,7 @@ export default async function AProposPage() {
             src="https://images.unsplash.com/photo-1473973266408-ed4e27abdd47?q=80&w=1200&auto=format&fit=crop"
             alt="Apiculteur au travail parmi les ruches"
             fill
+            sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover"
           />
         </div>

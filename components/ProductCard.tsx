@@ -2,12 +2,13 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
 import type { Product } from "@/lib/types";
-import { priceRange } from "@/lib/utils";
+import { isInStock, priceRange, productImage } from "@/lib/utils";
 import { HexBadge, BeeIcon } from "./Hex";
 
 export function ProductCard({ product }: { product: Product }) {
   const t = useTranslations("Product");
-  const image = product.variants?.[0]?.images?.[0] ?? product.image;
+  const image = productImage(product);
+  const available = isInStock(product);
 
   return (
     <Link
@@ -33,10 +34,16 @@ export function ProductCard({ product }: { product: Product }) {
             <BeeIcon className="w-4 h-4" />
           </HexBadge>
         </div>
-        {product.isFeatured && (
-          <span className="absolute top-3 end-3 bg-gold text-white text-[11px] font-medium px-2 py-1 rounded-full">
-            {t("featured")}
+        {!available ? (
+          <span className="absolute top-3 end-3 bg-espresso/80 text-white text-[11px] font-medium px-2 py-1 rounded-full">
+            {t("soldOut")}
           </span>
+        ) : (
+          product.isFeatured && (
+            <span className="absolute top-3 end-3 bg-gold text-white text-[11px] font-medium px-2 py-1 rounded-full">
+              {t("featured")}
+            </span>
+          )
         )}
       </div>
       <div className="p-4">

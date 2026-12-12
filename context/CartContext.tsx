@@ -16,14 +16,18 @@ export interface CartLine {
 
 interface CartContextValue {
   lines: CartLine[];
+  hydrated: boolean;
   addLine: (line: CartLine) => void;
-  removeLine: (variantSku: string) => void;
-  updateQuantity: (variantSku: string, quantity: number) => void;
+  removeLine: (productId: string, variantSku: string) => void;
+  updateQuantity: (productId: string, variantSku: string, quantity: number) => void;
   clear: () => void;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
-const STORAGE_KEY = "mieldor_cart";
+// v2: lines now hold SaaS product ids; carts saved by the old site are dropped.
+const STORAGE_KEY = "mieldor_cart_v2";
+
+const same = (l: CartLine, productId: string, sku: string) => l.productId === productId && l.variantSku === sku;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -31,26 +35,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
+      window.localStorage.removeItem("mieldor_cart");
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) setLines(JSON.parse(raw));
     } catch {
-      // ignore corrupt storage
+      // ignore corrupt or blocked storage
     }
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
+    } catch {
+      // storage full or blocked: the cart still works for this visit
+    }
   }, [lines, hydrated]);
 
   function addLine(line: CartLine) {
     setLines((prev) => {
-      const existing = prev.find((l) => l.variantSku === line.variantSku);
+      const existing = prev.find((l) => same(l, line.productId, line.variantSku));
       if (existing) {
         return prev.map((l) =>
-          l.variantSku === line.variantSku
-            ? { ...l, quantity: Math.min(l.quantity + line.quantity, l.stock) }
+          same(l, line.productId, line.variantSku)
+            ? { ...l, stock: line.stock, unitPrice: line.unitPrice, quantity: Math.min(l.quantity + line.quantity, line.stock) }
             : l
         );
       }
@@ -58,16 +67,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  function removeLine(variantSku: string) {
-    setLines((prev) => prev.filter((l) => l.variantSku !== variantSku));
+  function removeLine(productId: string, variantSku: string) {
+    setLines((prev) => prev.filter((l) => !same(l, productId, variantSku)));
   }
 
-  function updateQuantity(variantSku: string, quantity: number) {
+  function updateQuantity(productId: string, variantSku: string, quantity: number) {
     setLines((prev) =>
       prev.map((l) =>
-        l.variantSku === variantSku
-          ? { ...l, quantity: Math.max(1, Math.min(quantity, l.stock)) }
-          : l
+        same(l, productId, variantSku) ? { ...l, quantity: Math.max(1, Math.min(quantity, l.stock)) } : l
       )
     );
   }
@@ -77,7 +84,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <CartContext.Provider value={{ lines, addLine, removeLine, updateQuantity, clear }}>
+    <CartContext.Provider value={{ lines, hydrated, addLine, removeLine, updateQuantity, clear }}>
       {children}
     </CartContext.Provider>
   );

@@ -5,7 +5,8 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/routing";
 import type { Product, ProductVariant } from "@/lib/types";
-import { formatPrice, getDisplayImages } from "@/lib/utils";
+import { formatPrice, getDisplayImages, variantLabel } from "@/lib/utils";
+import { trackAddToCart, trackViewContent } from "@/lib/pixels";
 import { useCart } from "@/context/CartContext";
 import { BeeIcon } from "./Hex";
 
@@ -21,10 +22,14 @@ export function ProductOptions({ product }: { product: Product }) {
   const { addLine } = useCart();
   const optionTypes = product.optionTypes ?? [];
 
+  // Start on the first value that has stock, so the page opens on something orderable.
   const [selection, setSelection] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
+    const preferred =
+      product.variants.find((v) => v.isDefault && v.stock > 0) ?? product.variants.find((v) => v.stock > 0);
     optionTypes.forEach((opt) => {
-      if (opt.values[0]) initial[opt.name] = opt.values[0];
+      const value = preferred?.attributes?.[opt.name] ?? opt.values[0];
+      if (value) initial[opt.name] = value;
     });
     return initial;
   });
@@ -32,14 +37,18 @@ export function ProductOptions({ product }: { product: Product }) {
   const [activeImage, setActiveImage] = useState(0);
   const [added, setAdded] = useState(false);
 
-  const selectedVariant = useMemo(
-    () => findVariant(product.variants, selection) ?? product.variants[0],
-    [product.variants, selection]
-  );
+  // No fallback to another variant: a combination that does not exist cannot be ordered.
+  const selectedVariant = useMemo(() => findVariant(product.variants, selection), [product.variants, selection]);
 
   useEffect(() => {
     setActiveImage(0);
+    setQuantity(1);
   }, [selectedVariant?.sku]);
+
+  // Pixels: product viewed
+  useEffect(() => {
+    trackViewContent({ id: product._id, name: product.name, price: product.basePrice, quantity: 1 });
+  }, [product._id, product.name, product.basePrice]);
 
   const images = getDisplayImages(product, selectedVariant);
 
@@ -55,16 +64,17 @@ export function ProductOptions({ product }: { product: Product }) {
   function handleAddToCart() {
     if (!selectedVariant) return;
     addLine({
-      productId: product.id,
+      productId: product._id,
       slug: product.slug,
       name: product.name,
       image: images[0],
       variantSku: selectedVariant.sku,
-      variantLabel: Object.values(selectedVariant.attributes ?? {}).join(" / "),
+      variantLabel: variantLabel(product, selectedVariant),
       unitPrice: price,
       quantity,
       stock: selectedVariant.stock,
     });
+    trackAddToCart({ id: product._id, name: product.name, price, quantity });
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   }
@@ -72,7 +82,7 @@ export function ProductOptions({ product }: { product: Product }) {
   function handleOrderNow() {
     if (!selectedVariant) return;
     const params = new URLSearchParams({
-      productId: product.id,
+      productId: product._id,
       variantSku: selectedVariant.sku,
       quantity: String(quantity),
     });
@@ -89,6 +99,7 @@ export function ProductOptions({ product }: { product: Product }) {
               src={images[activeImage]}
               alt={product.name}
               fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover"
               priority
             />
@@ -109,7 +120,7 @@ export function ProductOptions({ product }: { product: Product }) {
                 }`}
                 aria-label={`${i + 1}`}
               >
-                <Image src={img} alt="" fill className="object-cover" />
+                <Image src={img} alt="" fill sizes="64px" className="object-cover" />
               </button>
             ))}
           </div>
@@ -123,12 +134,12 @@ export function ProductOptions({ product }: { product: Product }) {
         <div className="mt-4 text-2xl text-gold-dark font-medium">{formatPrice(price)}</div>
 
         {product.description && (
-          <p className="mt-4 text-espresso/70 leading-relaxed">{product.description}</p>
+          <p className="mt-4 text-espresso/70 leading-relaxed whitespace-pre-line">{product.description}</p>
         )}
 
         {optionTypes.map((opt) => (
           <div key={opt.name} className="mt-6">
-            <div className="text-sm font-medium text-espresso mb-2">{opt.name}</div>
+            <div className="text-sm font-medium text-espresso mb-2">{opt.displayName || opt.name}</div>
             <div className="flex flex-wrap gap-2">
               {opt.values.map((value) => {
                 const isSelected = selection[opt.name] === value;
@@ -178,7 +189,7 @@ export function ProductOptions({ product }: { product: Product }) {
             </button>
           </div>
           <span className="text-xs text-espresso/50">
-            {inStock ? `${selectedVariant?.stock} ${t("inStock")}` : t("outOfStock")}
+            {!selectedVariant ? t("unavailable") : inStock ? `${selectedVariant.stock} ${t("inStock")}` : t("outOfStock")}
           </span>
         </div>
 

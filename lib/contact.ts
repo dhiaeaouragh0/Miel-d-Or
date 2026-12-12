@@ -2,20 +2,35 @@
 
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const clean = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
 
-export async function sendContact(formData: FormData) {
-  const name = formData.get("name") as string;
-  const email = formData.get("email") as string;
-  const message = formData.get("message") as string;
+/** Sends the contact form to CONTACT_EMAIL through Resend (RESEND_API_KEY in .env). */
+export async function sendContact(formData: FormData): Promise<{ success: boolean }> {
+  const name = clean(formData.get("name"), 100);
+  const email = clean(formData.get("email"), 200);
+  const message = clean(formData.get("message"), 5000);
 
-  await resend.emails.send({
-    from: "Contact <onboarding@resend.dev>",
-    to: process.env.CONTACT_EMAIL!,
-    subject: `Nouveau message de ${name}`,
-    replyTo: email,
-    text: `Nom: ${name}\nEmail: ${email}\nMessage: ${message}`,
-  });
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 2) return { success: false };
+  if (!process.env.RESEND_API_KEY || !process.env.CONTACT_EMAIL) {
+    console.error("contact form: RESEND_API_KEY or CONTACT_EMAIL missing");
+    return { success: false };
+  }
 
-  return { success: true };
+  try {
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
+      from: "Miel d'Or <onboarding@resend.dev>",
+      to: process.env.CONTACT_EMAIL,
+      subject: `Nouveau message de ${name}`,
+      replyTo: email,
+      text: `Nom: ${name}\nEmail: ${email}\nMessage: ${message}`,
+    });
+    if (error) {
+      console.error("contact form: Resend error", error);
+      return { success: false };
+    }
+    return { success: true };
+  } catch (err) {
+    console.error("contact form:", err);
+    return { success: false };
+  }
 }
