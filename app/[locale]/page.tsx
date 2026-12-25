@@ -10,7 +10,7 @@ import { ProductGrid } from "@/components/ProductCard";
 import { Questions } from "@/components/Questions";
 import { getProducts, getStoreInfo, getWilayas } from "@/lib/api";
 import { SCALE, honeyOf, productName } from "@/lib/honeys";
-import { FREE_SHIPPING_THRESHOLD, isInStock, minPrice } from "@/lib/utils";
+import { FREE_SHIPPING_THRESHOLD, cheapest, isInStock } from "@/lib/utils";
 import { alternates } from "@/lib/seo";
 
 // Served from cache; new products and prices show up within a minute.
@@ -31,7 +31,7 @@ export default async function HomePage({ params: { locale } }: { params: { local
   // One slide per honey of the scale that is really in the shop.
   const slides: HeroSlide[] = SCALE.flatMap((key) => {
     const p = products.find((x) => honeyOf(x)?.key === key && isInStock(x));
-    return p ? [{ key, slug: p.slug, name: productName(p, locale), price: minPrice(p) }] : [];
+    return p ? [{ key, slug: p.slug, name: productName(p, locale), price: cheapest(p).unitPrice }] : [];
   });
   // The hero opens on the jujube honey, the best known one, then goes on from there.
   const first = slides.findIndex((s) => s.key === "jujubier");

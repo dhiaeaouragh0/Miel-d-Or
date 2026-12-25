@@ -1,13 +1,15 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getProductBySlug, getProducts } from "@/lib/api";
+import { getProductBySlug, getProducts, getReviews } from "@/lib/api";
 import type { Product } from "@/lib/types";
 import { PageTop } from "@/components/PageTop";
 import { ProductGrid } from "@/components/ProductCard";
 import { ProductOptions } from "@/components/ProductOptions";
+import { Reviews } from "@/components/Reviews";
 import { honeyOf, localText, productName } from "@/lib/honeys";
 import { SITE_URL, alternates } from "@/lib/seo";
+import { priceToday } from "@/lib/pricing";
 import { isInStock, productImage } from "@/lib/utils";
 
 // Rendered on the first visit, then served from cache and refreshed in the
@@ -53,6 +55,7 @@ export default async function ProductPage({ params }: Params) {
   }
   if (!product) notFound();
 
+  const reviews = product.rating ? await getReviews(product._id).catch(() => null) : null;
   let related: Product[] = [];
   try {
     const { products } = await getProducts({ limit: 12 });
@@ -61,8 +64,8 @@ export default async function ProductPage({ params }: Params) {
     related = [];
   }
 
-  // Read by search engines. Only facts of the shop: no rating is claimed.
-  const prices = product.variants.map((v) => v.price);
+  // Read by search engines. Only facts of the shop: the note comes from customers whose order was delivered.
+  const prices = product.variants.map((v) => priceToday(v).unitPrice);
   const image = productImage(product);
   const jsonLd = {
     "@context": "https://schema.org",
@@ -79,12 +82,14 @@ export default async function ProductPage({ params }: Params) {
       offerCount: prices.length,
       availability: `https://schema.org/${isInStock(product) ? "InStock" : "OutOfStock"}`,
     },
+    ...(product.rating && { aggregateRating: { "@type": "AggregateRating", ratingValue: product.rating.average, reviewCount: product.rating.count } }),
   };
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <ProductOptions product={product} />
+      {product.rating && <Reviews productId={product._id} rating={product.rating} first={reviews} />}
 
       {related.length > 0 && (
         <section className="mx-auto max-w-[1440px] px-3 pb-24 pt-20 sm:px-5 lg:px-12 lg:pb-36 lg:pt-28">

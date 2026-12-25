@@ -2,19 +2,20 @@
 
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
-import { useCart } from "@/context/CartContext";
+import { useCart, useFreshCart } from "@/context/CartContext";
 import { JarIcon } from "@/components/JarIcon";
 import { LineImage, Stepper, useLineName } from "@/components/LineParts";
+import { CartChanged, LineOffer, LineTotal } from "@/components/Offers";
 import { PageTop } from "@/components/PageTop";
 import { Price } from "@/components/Price";
 import { useStore } from "@/components/StoreProvider";
 
 export default function PanierPage() {
   const t = useTranslations("Cart");
-  const { lines, hydrated, removeLine, updateQuantity } = useCart();
+  const { lines, subtotal: total, hydrated, changed, removeLine, updateQuantity } = useCart();
+  useFreshCart();
   const { freeShippingThreshold } = useStore();
   const label = useLineName();
-  const total = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
   const remaining = freeShippingThreshold - total;
 
   if (!hydrated) return <PageTop title={t("title")} small fill><p>{t("loading")}</p></PageTop>;
@@ -34,6 +35,8 @@ export default function PanierPage() {
     <>
       <PageTop title={t("title")} small />
       <div className="mx-auto grid max-w-[1440px] items-start gap-10 px-5 pb-24 lg:grid-cols-[1.6fr_1fr] lg:gap-24 lg:px-12 lg:pb-36">
+        <div>
+        {changed && <CartChanged className="mb-6" />}
         <ul className="divide-y-2 divide-ink/15">
           {lines.map((line) => (
             <li key={`${line.productId}:${line.variantSku}`} className="flex gap-4 py-5 first:pt-0 sm:gap-6">
@@ -46,11 +49,12 @@ export default function PanierPage() {
                     </Link>
                     {line.variantLabel && <p className="text-ink-soft">{label.size(line)}</p>}
                   </div>
-                  <Price value={line.unitPrice * line.quantity} className="text-lg font-semibold" />
+                  <LineTotal line={line} className="text-lg font-semibold" />
                 </div>
+                <LineOffer line={line} onQuantity={(n) => updateQuantity(line, n)} />
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                  <Stepper value={line.quantity} max={line.stock} onChange={(n) => updateQuantity(line.productId, line.variantSku, n)} />
-                  <button type="button" onClick={() => removeLine(line.productId, line.variantSku)} className="link min-h-[44px]" aria-label={t("removeNamed", { name: label.name(line) })}>
+                  <Stepper value={line.quantity} max={line.stock} onChange={(n) => updateQuantity(line, n)} />
+                  <button type="button" onClick={() => removeLine(line)} className="link min-h-[44px]" aria-label={t("removeNamed", { name: label.name(line) })}>
                     {t("remove")}
                   </button>
                 </div>
@@ -58,6 +62,7 @@ export default function PanierPage() {
             </li>
           ))}
         </ul>
+        </div>
 
         <aside className="rounded-tile bg-honey p-6 sm:p-8 lg:sticky lg:top-24">
           <div className="flex items-end justify-between gap-4">

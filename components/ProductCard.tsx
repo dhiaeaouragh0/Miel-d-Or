@@ -4,19 +4,21 @@ import type { CSSProperties } from "react";
 import { Link } from "@/i18n/routing";
 import type { Product } from "@/lib/types";
 import { DEFAULT_BG, honeyOf, imageSet, productName } from "@/lib/honeys";
-import { isInStock, isSiteImage, minPrice, productImage } from "@/lib/utils";
+import { cheapest, isInStock, isSiteImage, productImage } from "@/lib/utils";
 import { AddButton } from "./AddButton";
 import { Price } from "./Price";
+import { oneDecimal } from "./Stars";
 
 /** A tile in the colour of its honey. "wide" is used for the gift box, which takes two columns. */
 export function ProductCard({ product, wide = false, priority = false }: { product: Product; wide?: boolean; priority?: boolean }) {
   const t = useTranslations("Product");
+  const to = useTranslations("Offers");
   const locale = useLocale();
   const honey = honeyOf(product);
   const photo = productImage(product);
   const drawn = honey && (!photo || isSiteImage(photo)); // a real photo sent from webdz always wins
   const available = isInStock(product);
-  const several = new Set(product.variants.map((v) => v.price)).size > 1;
+  const { unitPrice, compareAtPrice, percent, offers, several } = cheapest(product);
   const style = { "--bg": honey?.bg ?? DEFAULT_BG, "--fg": honey?.dark ? "#FFF5DF" : undefined } as CSSProperties;
 
   return (
@@ -27,6 +29,11 @@ export function ProductCard({ product, wide = false, priority = false }: { produ
         </Link>
       </h3>
       {honey?.notes && <p className="relative z-10 mt-1 hidden max-w-[24ch] text-base leading-snug sm:block">{honey.notes.taste[locale === "ar" ? "ar" : "fr"]}</p>}
+      {product.rating && (
+        <p className="relative z-10 mt-1 text-sm font-semibold sm:text-base">
+          <span aria-hidden="true">★</span> <bdi dir="ltr">{oneDecimal(product.rating.average)}</bdi> <span className="font-normal">({product.rating.count})</span>
+        </p>
+      )}
 
       <div className="pointer-events-none relative -z-10 my-3 flex-1">
         {drawn ? (
@@ -54,14 +61,27 @@ export function ProductCard({ product, wide = false, priority = false }: { produ
         ) : (
           photo && <Image src={photo} alt="" fill sizes="(max-width: 640px) 50vw, 33vw" className="pot rounded-2xl object-cover" />
         )}
+        {available && (percent || offers[0]) && (
+          <p className={`absolute end-0 top-0 rounded-full px-3 py-1 text-sm font-semibold sm:text-base ${honey?.dark ? "bg-honey text-ink" : "bg-ink text-milk"}`}>
+            {percent ? (
+              <bdi dir="ltr">−{percent}&nbsp;%</bdi>
+            ) : (
+              to.rich("lot", { count: offers[0].quantity, price: () => <Price value={offers[0].price} /> })
+            )}
+          </p>
+        )}
       </div>
 
       <div className="relative flex min-h-12 items-end justify-between gap-2">
         <p className="text-base leading-tight sm:text-lg">
           {available ? (
             <>
-              {several && <span className="block text-sm">{t("from")}</span>}
-              <Price value={minPrice(product)} className="font-semibold" />
+              {(several || compareAtPrice) && (
+                <span className="block text-sm">
+                  {several && t("from")} {compareAtPrice && <s><Price value={compareAtPrice} /></s>}
+                </span>
+              )}
+              <Price value={unitPrice} className="font-semibold" />
             </>
           ) : (
             <span className="font-semibold">{t("soldOut")}</span>

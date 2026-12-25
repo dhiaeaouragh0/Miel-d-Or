@@ -1,26 +1,18 @@
+import { priceToday } from "./pricing";
 import type { Product, ProductVariant } from "./types";
 
 export function formatPrice(value: number): string {
   return `${Math.round(value).toLocaleString("fr-FR")} DA`;
 }
 
-/** Lowest price among in-stock variants (then all variants, then basePrice). */
-export function minPrice(product: Pick<Product, "basePrice" | "variants">): number {
+/** Today's price of the cheapest in-stock variant (else of any variant, else basePrice), for the tiles. */
+export function cheapest(product: Pick<Product, "basePrice" | "variants">) {
   const variants = product.variants ?? [];
   const inStock = variants.filter((v) => v.stock > 0);
-  const pool = inStock.length ? inStock : variants;
-  return pool.length ? Math.min(...pool.map((v) => v.price)) : product.basePrice;
-}
-
-export function priceRange(
-  product: Pick<Product, "basePrice" | "variants">,
-  fromLabel = "À partir de"
-) {
-  const prices = (product.variants ?? []).map((v) => v.price);
-  if (prices.length === 0) return formatPrice(product.basePrice);
-  const min = minPrice(product);
-  if (Math.min(...prices) === Math.max(...prices)) return formatPrice(min);
-  return `${fromLabel} ${formatPrice(min)}`;
+  const pool = (inStock.length ? inStock : variants).map(priceToday);
+  if (!pool.length) return { ...priceToday({ price: product.basePrice }), several: false };
+  const best = pool.reduce((a, b) => (b.unitPrice < a.unitPrice ? b : a));
+  return { ...best, several: new Set(pool.map((v) => v.unitPrice)).size > 1 };
 }
 
 export function isInStock(product: Pick<Product, "variants">): boolean {

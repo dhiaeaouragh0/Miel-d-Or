@@ -4,9 +4,11 @@ import type {
   Order,
   Product,
   ProductsResponse,
+  ReviewPage,
   ShippingWilaya,
   StoreInfo,
 } from "./types";
+import type { CartItem, Quote } from "./pricing";
 
 const PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "https://saas.dhiae.space";
 /**
@@ -20,9 +22,14 @@ export const STORE = process.env.NEXT_PUBLIC_STORE_SLUG || "miel-dor";
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** "PRICE_CHANGED" (with the new `quote`) or "STOCK" for a refused order. */
+  code?: string;
+  quote?: Quote;
+  constructor(message: string, status: number, body?: { code?: string; quote?: Quote }) {
     super(message);
     this.status = status;
+    this.code = body?.code;
+    this.quote = body?.quote;
   }
 }
 
@@ -44,12 +51,17 @@ async function request<T>(path: string, init?: RequestInit & { revalidate?: numb
 
   if (!res.ok) {
     const message = (body as { message?: string } | undefined)?.message || `Erreur API (${res.status})`;
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, body as { code?: string; quote?: Quote } | undefined);
   }
   return body as T;
 }
 
 const store = `store=${encodeURIComponent(STORE)}`;
+
+/** What customers wrote about a product, newest first. */
+export function getReviews(productId: string, page = 1) {
+  return request<ReviewPage>(`/reviews?${store}&product=${productId}&page=${page}&limit=6`, onServer ? { revalidate: 60 } : undefined);
+}
 
 export type ProductSort = "newest" | "price_asc" | "price_desc";
 
@@ -111,6 +123,15 @@ export function getStoreInfo() {
 export async function getWilayas() {
   const list = await request<ShippingWilaya[]>(`/shipping-wilayas?${store}`, { revalidate: 3600 });
   return list.slice().sort((a, b) => a.numero - b.numero);
+}
+
+/** Today's prices, offers, stock and total for a cart. */
+export function getQuote(items: CartItem[]) {
+  return request<Quote>(`/orders/quote`, {
+    method: "POST",
+    body: JSON.stringify({ store: STORE, items: items.map(({ productId, variantSku, quantity }) => ({ productId, variantSku, quantity })) }),
+    cache: "no-store",
+  });
 }
 
 /** POST /api/orders answers { message, order } (also for a detected double submit). */

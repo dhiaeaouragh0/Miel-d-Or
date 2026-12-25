@@ -9,10 +9,12 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/routing";
 import { getProductById, getWilayas, createOrder, ApiError } from "@/lib/api";
 import type { ShippingWilaya, DeliveryType, Order } from "@/lib/types";
-import { algerianPhoneRegex, normalizePhone, getDisplayImages, variantLabel } from "@/lib/utils";
+import { algerianPhoneRegex, formatPrice, normalizePhone, getDisplayImages, variantLabel } from "@/lib/utils";
 import { getTrackingData, trackInitiateCheckout, trackPurchase } from "@/lib/pixels";
-import { useCart, type CartLine } from "@/context/CartContext";
+import { applyQuote, priceCart, priceToday, type Quote } from "@/lib/pricing";
+import { useCart, useFreshCart, type CartLine } from "@/context/CartContext";
 import { LineImage, Stepper, useLineName } from "@/components/LineParts";
+import { CartChanged, LineOffer, LineTotal } from "@/components/Offers";
 import { PageTop } from "@/components/PageTop";
 import { Price } from "@/components/Price";
 import { useStore } from "@/components/StoreProvider";
@@ -44,7 +46,8 @@ function Field({
 export default function CommanderPage() {
   const t = useTranslations("Checkout");
   const searchParams = useSearchParams();
-  const { lines: cartLines, hydrated, clear } = useCart();
+  const { lines: cartLines, hydrated, changed, clear, refresh, takeQuote, updateQuantity } = useCart();
+  useFreshCart();
   const { freeShippingThreshold } = useStore();
   const label = useLineName();
 
@@ -85,6 +88,8 @@ export default function CommanderPage() {
   const [wilayas, setWilayas] = useState<ShippingWilaya[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // The total given by the SaaS after a price change, for this exact order.
+  const [answer, setAnswer] = useState<{ key: string; quote: Quote } | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [orderedLines, setOrderedLines] = useState<CartLine[]>([]);
 
@@ -122,7 +127,7 @@ export default function CommanderPage() {
           image: getDisplayImages(product, variant)[0],
           variantSku: variant.sku,
           variantLabel: variantLabel(product, variant),
-          unitPrice: variant.price,
+          ...priceToday(variant),
           quantity: Math.min(directQty, variant.stock),
           stock: variant.stock,
         });
@@ -131,20 +136,22 @@ export default function CommanderPage() {
       .catch((err) => setDirectState(err instanceof ApiError && err.status === 404 ? "notFound" : "error"));
   }, [isDirect, directProductId, directSku, directQty]);
 
-  const lines: CartLine[] = isDirect ? (directLine ? [directLine] : []) : cartLines;
+  const lines = isDirect ? priceCart(directLine ? [directLine] : []) : cartLines;
 
   const wilayaName = watch("wilaya");
   const deliveryType = watch("deliveryType") as DeliveryType;
   const selectedWilaya = wilayas.find((w) => w.nom === wilayaName);
-  const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
-  const isFree = freeShippingThreshold > 0 && subtotal >= freeShippingThreshold;
-  const shippingFee = selectedWilaya
+  const orderKey = JSON.stringify([lines.map((l) => [l.productId, l.variantSku, l.quantity]), wilayaName, deliveryType]);
+  const quote = answer?.key === orderKey ? answer.quote : null;
+  const subtotal = quote ? quote.subtotal : lines.reduce((s, l) => s + l.lineTotal, 0);
+  const isFree = quote ? quote.shippingFee === 0 : freeShippingThreshold > 0 && subtotal >= freeShippingThreshold;
+  const shippingFee = quote?.shippingFee ?? (selectedWilaya
     ? isFree
       ? 0
       : deliveryType === "agence"
         ? selectedWilaya.prixAgence
         : selectedWilaya.prixDomicile
-    : 0;
+    : 0);
   const total = subtotal + shippingFee;
 
   // Pixels: checkout started, once the lines are known
@@ -156,12 +163,17 @@ export default function CommanderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linesKey]);
 
-  function setDirectQuantity(q: number) {
-    setDirectLine((l) => (l ? { ...l, quantity: Math.max(1, Math.min(q, l.stock)) } : l));
+  function setQuantity(line: CartLine, q: number) {
+    if (isDirect) setDirectLine((l) => (l ? { ...l, quantity: Math.max(1, Math.min(q, l.stock)) } : l));
+    else updateQuantity(line, q);
   }
 
   async function onSubmit(values: FormValues) {
     if (lines.length === 0) return;
+    if (lines.some((l) => l.soldOut)) {
+      setSubmitError(t("removeSoldOut"));
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     const commune = values.commune?.trim() ?? "";
@@ -176,6 +188,7 @@ export default function CommanderPage() {
         address: values.deliveryType === "domicile" ? `${commune}, ${values.address?.trim()}` : commune,
         note: values.note?.trim() || undefined,
         tracking: getTrackingData(),
+        expectedTotal: total,
       });
       trackPurchase(
         result._id,
@@ -187,8 +200,16 @@ export default function CommanderPage() {
       if (!isDirect) clear();
       window.scrollTo({ top: 0 });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setSubmitError(err.message || t("outOfStock"));
+      if (err instanceof ApiError && err.code === "PRICE_CHANGED" && err.quote) {
+        const latest = err.quote;
+        if (isDirect) setDirectLine((l) => l && applyQuote([l], latest).items[0]);
+        else takeQuote(latest);
+        setAnswer({ key: orderKey, quote: latest });
+        // Kept in one piece and left to right inside the Arabic sentence.
+        setSubmitError(t("priceChanged", { total: `\u2066${formatPrice(latest.total ?? 0).replace(/\s/g, "\u00a0")}\u2069` }));
+      } else if (err instanceof ApiError && err.status === 409) {
+        // The cart then says which honey is missing.
+        setSubmitError(!isDirect && (await refresh(true)) ? null : t("outOfStock"));
       } else if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.message) {
         // Server messages (invalid phone, product removed, too many orders…) are meant for the customer.
         setSubmitError(err.message);
@@ -313,6 +334,7 @@ export default function CommanderPage() {
           </Field>
 
           <div className="sm:col-span-2">
+            {!submitError && !isDirect && changed && <CartChanged className="mb-4" />}
             {submitError && <p role="alert" className="mb-4 rounded-2xl bg-[#FCE4E0] px-4 py-3 font-medium text-[#8A100B]">{submitError}</p>}
             <button type="submit" disabled={submitting} className="btn-ink w-full text-lg">
               {submitting ? t("sending") : t("confirm")}
@@ -333,9 +355,10 @@ export default function CommanderPage() {
                     {label.size(line)}
                     {!isDirect && ` × ${line.quantity}`}
                   </p>
-                  {isDirect && <div className="mt-2"><Stepper value={line.quantity} max={line.stock} onChange={setDirectQuantity} /></div>}
+                  {isDirect && <div className="mt-2"><Stepper value={line.quantity} max={line.stock} onChange={(n) => setQuantity(line, n)} /></div>}
+                  <LineOffer line={line} onQuantity={(n) => setQuantity(line, n)} />
                 </div>
-                <Price value={line.unitPrice * line.quantity} className="font-semibold" />
+                <LineTotal line={line} className="font-semibold" />
               </li>
             ))}
           </ul>

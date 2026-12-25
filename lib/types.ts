@@ -2,6 +2,8 @@
 // by the Miel d'Or storefront. Every public call is scoped by ?store=miel-dor
 // (see lib/api.ts).
 
+import type { Offer, Promo } from "./pricing";
+
 export interface OptionType {
   name: string; // machine key, matches the keys of variant.attributes
   displayName?: string; // label shown to customers (falls back to name)
@@ -12,7 +14,9 @@ export interface OptionType {
 export interface ProductVariant {
   sku: string; // unique per product; there is no variant _id
   attributes: Record<string, string>;
-  price: number;
+  price: number; // normal price; what the customer pays today is in priceToday()
+  promo?: Promo | null;
+  offers?: Offer[];
   stock: number;
   images: string[];
   isDefault?: boolean;
@@ -25,6 +29,30 @@ export interface Category {
   image?: string;
   isActive?: boolean;
   sortOrder?: number;
+}
+
+/** Note of a product, from real reviews only (null: nobody gave one yet). */
+export interface Rating {
+  average: number;
+  count: number;
+}
+
+/** A review written by a customer after delivery (GET /api/reviews). */
+export interface Review {
+  _id: string;
+  rating: number;
+  text: string;
+  name: string;
+  wilaya: string;
+  createdAt: string;
+  reply: { text: string } | null;
+}
+
+export interface ReviewPage {
+  reviews: Review[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 export interface Product {
@@ -40,6 +68,7 @@ export interface Product {
   category?: Pick<Category, "_id" | "name" | "slug"> | string | null;
   optionTypes?: OptionType[];
   variants: ProductVariant[];
+  rating?: Rating | null;
   createdAt?: string;
 }
 
@@ -104,6 +133,8 @@ export interface CreateOrderPayload {
   note?: string;
   /** Browser ids for the ad platforms (see lib/pixels.ts getTrackingData) */
   tracking?: Record<string, string | undefined>;
+  /** Total shown to the customer: a higher one is refused (PRICE_CHANGED) instead of charged. */
+  expectedTotal?: number;
 }
 
 export interface OrderItem {

@@ -76,6 +76,14 @@
     "errorTitle": "Page indisponible",
     "sizeOne": "Contenance"
   },
+  "Reviews": {
+    "title": "Avis des clients",
+    "real": "Écrits par des clients qui ont reçu leur commande.",
+    "outOf": "{value} sur 5",
+    "count": "{count, plural, one {# avis} other {# avis}}",
+    "reply": "Réponse de Miel d’Or",
+    "more": "Voir plus d'avis"
+  },
   "Cart": {
     "viewShop": "Voir la boutique",
     "remove": "Retirer",
@@ -140,7 +148,9 @@
     "cod": "Paiement à la livraison : vous payez à la réception du colis.",
     "editCart": "Modifier le panier",
     "sending": "Envoi…",
-    "chooseWilayaFirst": "Selon la wilaya"
+    "chooseWilayaFirst": "Selon la wilaya",
+    "priceChanged": "Le total a changé : {total}. Vérifiez, puis confirmez à nouveau.",
+    "removeSoldOut": "Un produit n'est plus en stock. Retirez-le du panier pour commander."
   },
   "Footer": {
     "shopTitle": "Acheter",
@@ -239,5 +249,15 @@
     "babyA": "Non, jamais avant un an, même une petite quantité. C'est vrai pour tous les miels, à cause du risque de botulisme.",
     "problemQ": "Et si mon colis a un problème ?",
     "problemA": "Appelez-nous ou écrivez-nous dans les 48 h après la réception, et nous trouverons une solution ensemble."
+  },
+  "Offers": {
+    "title": "Offres",
+    "mix": "pots au choix",
+    "lot": "{count} pour <price></price>",
+    "saved": "Offre : −<price></price>",
+    "addOne": "Ajoutez-en un : <lot></lot>",
+    "until": "Promotion jusqu'au {date}",
+    "soldOut": "Rupture de stock",
+    "changed": "Un prix ou un stock a changé depuis votre dernière visite. Votre panier est à jour : vérifiez le total."
   }
 }

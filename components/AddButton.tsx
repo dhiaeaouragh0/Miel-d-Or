@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { Product } from "@/lib/types";
 import { useCart } from "@/context/CartContext";
 import { trackAddToCart } from "@/lib/pixels";
+import { priceToday } from "@/lib/pricing";
 import { getDisplayImages, variantLabel } from "@/lib/utils";
 import { productName, sizeLabel, tagValue } from "@/lib/honeys";
 import { pourInto } from "./pour";
@@ -21,6 +22,7 @@ export function AddButton({ product, light = false }: { product: Product; light?
 
   const name = productName(product, locale);
   const label = variantLabel(product, variant);
+  const { unitPrice, compareAtPrice, offers } = priceToday(variant);
 
   function add() {
     if (!variant) return;
@@ -32,11 +34,13 @@ export function AddButton({ product, light = false }: { product: Product; light?
       image: getDisplayImages(product, variant)[0],
       variantSku: variant.sku,
       variantLabel: label,
-      unitPrice: variant.price,
+      unitPrice,
+      compareAtPrice,
+      offers,
       quantity: 1,
       stock: variant.stock,
     });
-    trackAddToCart({ id: product._id, name: product.name, price: variant.price, quantity: 1 });
+    trackAddToCart({ id: product._id, name: product.name, price: unitPrice, quantity: 1 });
     pourInto(button.current);
     setAdded(true);
     setTimeout(() => setAdded(false), 1800);

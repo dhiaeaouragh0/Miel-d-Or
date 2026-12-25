@@ -8,10 +8,13 @@ import type { Product, ProductVariant } from "@/lib/types";
 import { getDisplayImages, isSiteImage, variantLabel } from "@/lib/utils";
 import { DEFAULT_BG, honeyOf, localText, productName, sizeLabel, tagValue } from "@/lib/honeys";
 import { trackAddToCart, trackViewContent } from "@/lib/pixels";
+import { dayMonth, offerCost, priceToday } from "@/lib/pricing";
 import { useCart } from "@/context/CartContext";
 import { Drip } from "./Drip";
 import { HoneyScene } from "./HoneyScene";
+import { OfferPicker } from "./Offers";
 import { Price } from "./Price";
+import { RatingLink } from "./Reviews";
 import { pourInto } from "./pour";
 
 function findVariant(variants: ProductVariant[], selection: Record<string, string>) {
@@ -26,6 +29,7 @@ function grams(value: string): number | null {
 
 export function ProductOptions({ product }: { product: Product }) {
   const t = useTranslations("ProductPage");
+  const to = useTranslations("Offers");
   const locale = useLocale();
   const l = locale === "ar" ? "ar" : "fr";
   const router = useRouter();
@@ -74,7 +78,9 @@ export function ProductOptions({ product }: { product: Product }) {
   const images = getDisplayImages(product, selectedVariant);
   const drawn = honey && (!images[0] || isSiteImage(images[0]));
   const inStock = (selectedVariant?.stock ?? 0) > 0;
-  const price = selectedVariant?.price ?? product.basePrice;
+  const { unitPrice, compareAtPrice, percent, endsAt, offers } = priceToday(selectedVariant ?? { price: product.basePrice });
+  const total = offerCost(quantity, unitPrice, offers);
+  const normal = (compareAtPrice ?? unitPrice) * quantity;
   const size = Object.values(selection).map(grams).find((g) => g !== null) ?? null;
   const zoom = size === null || !honey?.plants ? 1 : size <= 250 ? 0.8 : size <= 500 ? 0.9 : 1;
 
@@ -93,11 +99,13 @@ export function ProductOptions({ product }: { product: Product }) {
       image: images[0],
       variantSku: selectedVariant.sku,
       variantLabel: variantLabel(product, selectedVariant),
-      unitPrice: price,
+      unitPrice,
+      compareAtPrice,
+      offers,
       quantity,
       stock: selectedVariant.stock,
     });
-    trackAddToCart({ id: product._id, name: product.name, price, quantity });
+    trackAddToCart({ id: product._id, name: product.name, price: unitPrice, quantity });
     pourInto(addButton.current);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
@@ -152,6 +160,7 @@ export function ProductOptions({ product }: { product: Product }) {
           <div className="relative z-10 flex flex-col justify-center px-5 pb-10 pt-4 lg:pb-16 lg:pe-12 lg:ps-0 lg:pt-[110px]">
             {product.brand && <p className="text-lg">{product.brand}</p>}
             <h1 className="display text-5xl sm:text-6xl lg:text-7xl">{name}</h1>
+            <RatingLink rating={product.rating} />
             {product.description && (
               <p className="mt-4 max-w-[46ch] whitespace-pre-line text-lg leading-relaxed">{localText(product.description, locale)}</p>
             )}
@@ -186,9 +195,18 @@ export function ProductOptions({ product }: { product: Product }) {
               </fieldset>
             ))}
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-7 gap-y-4">
+            {inStock && <OfferPicker offers={offers} quantity={quantity} stock={selectedVariant?.stock ?? 0} dark={dark} onPick={setQuantity} />}
+
+            {percent && (
+              <p className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg">
+                <bdi dir="ltr" className={`rounded-full px-3 py-1 font-semibold ${dark ? "bg-honey text-ink" : "bg-ink text-milk"}`}>−{percent}&nbsp;%</bdi>
+                {endsAt && to("until", { date: dayMonth(endsAt, locale) })}
+              </p>
+            )}
+            <div className={`${percent ? "mt-3" : "mt-7"} flex flex-wrap items-center gap-x-7 gap-y-4`}>
               <p className="display text-5xl lg:text-6xl" aria-live="polite">
-                <Price value={price * quantity} />
+                <Price value={total} />
+                {normal > total && <s className="ms-3 text-3xl lg:text-4xl"><Price value={normal} /></s>}
               </p>
               <div className="flex items-center rounded-full shadow-[inset_0_0_0_2px_currentColor]" role="group" aria-label={t("quantity")}>
                 <button type="button" className="grid h-[52px] w-[52px] place-items-center rounded-full text-2xl disabled:opacity-35" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label={t("less")}>
@@ -221,7 +239,8 @@ export function ProductOptions({ product }: { product: Product }) {
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-4 bg-white px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 text-ink shadow-[0_-1px_0_rgb(43_21_5/0.2)] lg:hidden">
           <p className="leading-tight">
             <span className="block text-sm">{Object.values(selection).map((v) => sizeLabel(v, locale)).join(", ")}</span>
-            <Price value={price * quantity} className="text-lg font-semibold" />
+            <Price value={total} className="text-lg font-semibold" />
+            {normal > total && <s className="ms-2 text-sm"><Price value={normal} /></s>}
           </p>
           <button type="button" onClick={handleOrderNow} className="btn-ink">
             {t("orderNow")}
