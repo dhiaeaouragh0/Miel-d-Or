@@ -4,7 +4,7 @@ import { Suspense } from "react";
 // Suspense boundary to let the rest of the page be pre-rendered.
 export default function CommanderLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<div className="max-w-3xl mx-auto px-4 py-24 text-center text-espresso/60">…</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-honey" />}>
       {children}
     </Suspense>
   );

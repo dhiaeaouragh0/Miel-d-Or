@@ -12,6 +12,8 @@ export interface CartLine {
   unitPrice: number;
   quantity: number;
   stock: number;
+  /** Arabic name, when the product has one. */
+  nameAr?: string;
 }
 
 interface CartContextValue {

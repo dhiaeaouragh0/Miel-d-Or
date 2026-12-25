@@ -15,8 +15,18 @@ const nextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "saas.dhiae.space" },
       { protocol: "https", hostname: "res.cloudinary.com" },
-      { protocol: "https", hostname: "images.unsplash.com" },
     ],
+  },
+  // The article about health benefits was removed: honey is a food, not a medicine.
+  async redirects() {
+    return [{ source: "/:locale(fr|ar)/blog/bienfaits-du-miel-naturel", destination: "/:locale/blog", permanent: true }];
+  },
+  // Fonts and drawn pictures never change under the same name ("v1" in the path).
+  async headers() {
+    return ["/fonts/:file*", "/miels/v1/:file*"].map((source) => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }));
   },
 };
 

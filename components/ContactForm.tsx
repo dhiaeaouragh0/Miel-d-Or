@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2 } from "lucide-react";
 import { sendContact } from "@/lib/contact";
 
 export function ContactForm() {
@@ -25,37 +24,26 @@ export function ContactForm() {
     }
   }
 
-  const input = "mt-1 w-full rounded-md border border-gold/30 px-3 py-2 focus-ring bg-white";
-
   return (
-    <form ref={formRef} action={action} className="bg-white border border-gold/10 rounded-xl p-6 space-y-4 h-fit">
+    <form ref={formRef} action={action} className="grid gap-5">
       <div>
-        <label className="text-sm font-medium text-espresso">{t("formName")}</label>
-        <input name="name" required maxLength={100} autoComplete="name" className={input} />
+        <label htmlFor="c-nom" className="font-semibold">{t("formName")}</label>
+        <input id="c-nom" name="name" required maxLength={100} autoComplete="name" className="field" />
       </div>
       <div>
-        <label className="text-sm font-medium text-espresso">{t("formEmail")}</label>
-        <input name="email" required type="email" maxLength={200} autoComplete="email" className={input} />
+        <label htmlFor="c-email" className="font-semibold">{t("formEmail")}</label>
+        <input id="c-email" name="email" required type="email" dir="ltr" maxLength={200} autoComplete="email" className="field rtl:text-end" />
       </div>
       <div>
-        <label className="text-sm font-medium text-espresso">{t("formMessage")}</label>
-        <textarea name="message" required rows={4} maxLength={5000} className={input} />
+        <label htmlFor="c-message" className="font-semibold">{t("formMessage")}</label>
+        <textarea id="c-message" name="message" required rows={5} maxLength={5000} className="field" />
       </div>
-
-      {state === "sent" && (
-        <p className="text-sm text-green-800 bg-green-50 border border-green-200 rounded-md px-3 py-2">{t("sent")}</p>
-      )}
-      {state === "error" && (
-        <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">{t("sendError")}</p>
-      )}
-
-      <button
-        type="submit"
-        disabled={state === "sending"}
-        className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-60"
-      >
-        {state === "sending" && <Loader2 className="w-4 h-4 animate-spin" />}
-        {t("send")}
+      <div aria-live="polite">
+        {state === "sent" && <p className="rounded-2xl bg-[#DDEFE2] px-4 py-3 font-medium text-[#17492D]">{t("sent")}</p>}
+        {state === "error" && <p className="rounded-2xl bg-[#FCE4E0] px-4 py-3 font-medium text-[#8A100B]">{t("sendError")}</p>}
+      </div>
+      <button type="submit" disabled={state === "sending"} className="btn-ink justify-self-start">
+        {state === "sending" ? t("sending") : t("send")}
       </button>
     </form>
   );

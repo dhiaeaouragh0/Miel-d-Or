@@ -4,26 +4,16 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        gold: {
-          DEFAULT: "#C9882A",
-          dark: "#A66E1E",
-          light: "#E0AC5C",
-        },
-        espresso: {
-          DEFAULT: "#2A1F14",
-          light: "#473522",
-        },
-        cream: "#FBF6EC",
+        ink: { DEFAULT: "#2B1505", soft: "#5E4632" },
+        honey: { DEFAULT: "#F9BE3B", deep: "#A8480C" },
+        milk: "#FFF5DF",
       },
       fontFamily: {
-        serif: ["var(--font-playfair)", "Georgia", "serif"],
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
-        arabic: ["var(--font-cairo)", "Tahoma", "sans-serif"],
+        display: ["Lalezar", "Lalezar Fallback", "Arial Black", "sans-serif"],
+        sans: ["Readex Pro", "Readex Fallback", "system-ui", "sans-serif"],
       },
-      backgroundImage: {
-        honeycomb:
-          "radial-gradient(circle at 1px 1px, rgba(201,136,42,0.15) 1px, transparent 0)",
-      },
+      borderRadius: { tile: "1.75rem" },
+      transitionTimingFunction: { out: "cubic-bezier(.22,1,.36,1)" },
     },
   },
   plugins: [],

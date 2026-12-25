@@ -1,29 +1,52 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Loader2 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { getProductById, getWilayas, createOrder, ApiError } from "@/lib/api";
 import type { ShippingWilaya, DeliveryType, Order } from "@/lib/types";
-import { formatPrice, algerianPhoneRegex, normalizePhone, getDisplayImages, variantLabel } from "@/lib/utils";
+import { algerianPhoneRegex, normalizePhone, getDisplayImages, variantLabel } from "@/lib/utils";
 import { getTrackingData, trackInitiateCheckout, trackPurchase } from "@/lib/pixels";
 import { useCart, type CartLine } from "@/context/CartContext";
+import { LineImage, Stepper, useLineName } from "@/components/LineParts";
+import { PageTop } from "@/components/PageTop";
+import { Price } from "@/components/Price";
 import { useStore } from "@/components/StoreProvider";
-import { BeeIcon } from "@/components/Hex";
+import { tagValue } from "@/lib/honeys";
 
-const input = "mt-1 w-full rounded-md border border-gold/30 px-3 py-2 focus-ring bg-white";
+/** Label, field and error message, linked together for screen readers. */
+function Field({
+  id,
+  label,
+  error,
+  className = "",
+  children,
+}: {
+  id: string;
+  label: ReactNode;
+  error?: string;
+  className?: string;
+  children: (props: { id: string; className: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="font-semibold">{label}</label>
+      {children({ id, className: "field", "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined })}
+      {error && <p id={`${id}-error`} className="field-error">{error}</p>}
+    </div>
+  );
+}
 
 export default function CommanderPage() {
   const t = useTranslations("Checkout");
   const searchParams = useSearchParams();
   const { lines: cartLines, hydrated, clear } = useCart();
   const { freeShippingThreshold } = useStore();
+  const label = useLineName();
 
   // "Commander maintenant" on a product page: a one-product order that does
   // not touch the cart. Otherwise the whole cart is ordered.
@@ -95,6 +118,7 @@ export default function CommanderPage() {
           productId: product._id,
           slug: product.slug,
           name: product.name,
+          nameAr: tagValue(product, "nom-ar"),
           image: getDisplayImages(product, variant)[0],
           variantSku: variant.sku,
           variantLabel: variantLabel(product, variant),
@@ -178,263 +202,165 @@ export default function CommanderPage() {
 
   if (order) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-24 text-center">
-        <CheckCircle2 className="w-14 h-14 text-gold mx-auto mb-6" />
-        <h1 className="font-serif text-3xl text-espresso mb-3">{t("confirmedTitle")}</h1>
-        <p className="text-espresso/70">{t("confirmedDesc", { phone: order.customerPhone })}</p>
-        {order.customerEmail && (
-          <p className="text-espresso/60 text-sm mt-1">{t("confirmedEmail", { email: order.customerEmail })}</p>
-        )}
-        <div className="bg-white border border-gold/20 rounded-xl p-6 text-start text-sm space-y-2 mt-8">
-          <div className="flex justify-between gap-4">
-            <span>{t("orderNumber")}</span>
-            <span className="font-medium break-all">{order._id.slice(-8).toUpperCase()}</span>
-          </div>
-          <ul className="border-t border-gold/10 pt-2 space-y-1 text-espresso/70">
+      <>
+        <PageTop title={t("confirmedTitle")}>
+          <p>{t.rich("confirmedDesc", { phone: () => <bdi dir="ltr" className="font-semibold">{order.customerPhone}</bdi> })}</p>
+          {order.customerEmail && <p>{t("confirmedEmail", { email: order.customerEmail })}</p>}
+        </PageTop>
+        <div className="mx-auto max-w-[640px] px-5 pb-28 text-lg">
+          <dl className="flex justify-between gap-4 border-b-2 border-ink py-4">
+            <dt>{t("orderNumber")}</dt>
+            <dd className="font-semibold"><bdi dir="ltr">{order._id.slice(-8).toUpperCase()}</bdi></dd>
+          </dl>
+          <ul className="border-b-2 border-ink py-4">
             {orderedLines.map((l) => (
-              <li key={`${l.productId}:${l.variantSku}`}>
-                {l.name}
-                {l.variantLabel && ` (${l.variantLabel})`} × {l.quantity}
+              <li key={`${l.productId}:${l.variantSku}`} className="py-1">
+                {label.name(l)}
+                {l.variantLabel && ` (${label.size(l)})`} × {l.quantity}
               </li>
             ))}
           </ul>
-          <div className="flex justify-between border-t border-gold/10 pt-2">
-            <span>{t("total")}</span>
-            <span className="font-medium">{formatPrice(order.totalPrice)}</span>
-          </div>
+          <dl className="flex items-end justify-between gap-4 py-4">
+            <dt>{t("total")}</dt>
+            <dd><Price value={order.totalPrice} className="display text-4xl" /></dd>
+          </dl>
+          <Link href="/" className="btn-ink mt-6">{t("backHome")}</Link>
         </div>
-        <Link href="/" className="btn-primary inline-block mt-8">
-          {t("backHome")}
-        </Link>
-      </div>
+      </>
     );
   }
 
-  if (isDirect && directState === "loading") {
-    return <div className="max-w-3xl mx-auto px-4 py-24 text-center text-espresso/60">{t("loading")}</div>;
+  if ((isDirect && directState === "loading") || (!isDirect && !hydrated)) {
+    return <PageTop title={t("title")} small fill><p>{t("loading")}</p></PageTop>;
   }
 
-  if (isDirect && directState !== "ok") {
+  if ((isDirect && directState !== "ok") || lines.length === 0) {
+    const message = !isDirect ? t("emptyCart") : directState === "notFound" ? t("productNotFound") : t("productLoadError");
     return (
-      <div className="max-w-3xl mx-auto px-4 py-24 text-center">
-        <p className="text-espresso/70 mb-6">{directState === "notFound" ? t("productNotFound") : t("productLoadError")}</p>
-        <Link href="/boutique" className="btn-primary inline-block">{t("continueShopping")}</Link>
-      </div>
-    );
-  }
-
-  if (!isDirect && !hydrated) {
-    return <div className="max-w-3xl mx-auto px-4 py-24 text-center text-espresso/60">{t("loading")}</div>;
-  }
-
-  if (lines.length === 0) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-24 text-center">
-        <BeeIcon className="w-10 h-10 text-gold/40 mx-auto mb-4" />
-        <p className="text-espresso/70 mb-6">{t("emptyCart")}</p>
-        <Link href="/boutique" className="btn-primary inline-block">{t("continueShopping")}</Link>
-      </div>
+      <PageTop title={message} fill>
+        <Link href="/boutique" className="btn-ink mt-3">{t("continueShopping")}</Link>
+      </PageTop>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-14 grid lg:grid-cols-[1.4fr_1fr] gap-12">
-      <div>
-        <h1 className="font-serif text-3xl text-espresso mb-8">{t("title")}</h1>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-          <div>
-            <label className="text-sm font-medium text-espresso">{t("fullName")}</label>
-            <input {...register("customerName")} autoComplete="name" className={input} placeholder={t("fullNamePlaceholder")} />
-            {errors.customerName && <p className="text-xs text-red-600 mt-1">{errors.customerName.message}</p>}
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium text-espresso">{t("phone")}</label>
-              <input
-                {...register("customerPhone")}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                dir="ltr"
-                className={input}
-                placeholder="0551234567"
-              />
-              {errors.customerPhone && <p className="text-xs text-red-600 mt-1">{errors.customerPhone.message}</p>}
-            </div>
-            <div>
-              <label className="text-sm font-medium text-espresso">{t("email")}</label>
-              <input
-                {...register("customerEmail")}
-                type="email"
-                autoComplete="email"
-                dir="ltr"
-                className={input}
-                placeholder="vous@exemple.com"
-              />
-              {errors.customerEmail && <p className="text-xs text-red-600 mt-1">{errors.customerEmail.message}</p>}
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium text-espresso">{t("wilaya")}</label>
-              <select {...register("wilaya")} className={input}>
+    <>
+      <PageTop title={t("title")} small />
+      <div className="mx-auto grid max-w-[1440px] items-start gap-12 px-5 pb-24 lg:grid-cols-[1.4fr_1fr] lg:gap-24 lg:px-12 lg:pb-36">
+        <form onSubmit={handleSubmit(onSubmit)} className="grid gap-6 sm:grid-cols-2" noValidate>
+          <Field id="nom" label={t("fullName")} error={errors.customerName?.message} className="sm:col-span-2">
+            {(f) => <input {...f} {...register("customerName")} autoComplete="name" placeholder={t("fullNamePlaceholder")} />}
+          </Field>
+          <Field id="tel" label={t("phone")} error={errors.customerPhone?.message}>
+            {(f) => (
+              <input {...f} {...register("customerPhone")} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" className="field rtl:text-end" placeholder="0551234567" />
+            )}
+          </Field>
+          <Field id="email" label={t("email")} error={errors.customerEmail?.message}>
+            {(f) => (
+              <input {...f} {...register("customerEmail")} type="email" autoComplete="email" dir="ltr" className="field rtl:text-end" placeholder="vous@exemple.com" />
+            )}
+          </Field>
+          <Field id="wilaya" label={t("wilaya")} error={errors.wilaya?.message}>
+            {(f) => (
+              <select {...f} {...register("wilaya")}>
                 <option value="">{t("chooseWilaya")}</option>
                 {wilayas.map((w) => (
                   <option key={w._id} value={w.nom}>
-                    {String(w.numero).padStart(2, "0")} - {w.nom}
+                    {String(w.numero).padStart(2, "0")} {w.nom}
                   </option>
                 ))}
               </select>
-              {errors.wilaya && <p className="text-xs text-red-600 mt-1">{errors.wilaya.message}</p>}
-            </div>
-            <div>
-              <label className="text-sm font-medium text-espresso">
-                {t("commune")} {deliveryType === "agence" && <span className="text-espresso/50">({t("optional")})</span>}
-              </label>
-              <input {...register("commune")} className={input} placeholder={t("communePlaceholder")} />
-              {errors.commune && <p className="text-xs text-red-600 mt-1">{errors.commune.message}</p>}
-            </div>
-          </div>
+            )}
+          </Field>
+          <Field
+            id="commune"
+            label={<>{t("commune")} {deliveryType === "agence" && <span className="font-normal">({t("optional")})</span>}</>}
+            error={errors.commune?.message}
+          >
+            {(f) => <input {...f} {...register("commune")} placeholder={t("communePlaceholder")} />}
+          </Field>
 
-          <div>
-            <label className="text-sm font-medium text-espresso">{t("delivery")}</label>
-            <div className="mt-2 grid sm:grid-cols-2 gap-3 text-sm">
+          <fieldset className="sm:col-span-2">
+            <legend className="font-semibold">{t("delivery")}</legend>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
               {(["domicile", "agence"] as const).map((type) => {
                 const price = selectedWilaya ? (type === "agence" ? selectedWilaya.prixAgence : selectedWilaya.prixDomicile) : null;
                 return (
                   <label
                     key={type}
-                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 cursor-pointer ${
-                      deliveryType === type ? "border-gold bg-gold/5" : "border-gold/30"
-                    }`}
+                    className="flex min-h-[60px] cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-[inset_0_0_0_1.5px_rgb(43_21_5/0.45)] has-[:checked]:bg-honey has-[:checked]:shadow-[inset_0_0_0_3px_#2B1505] has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2"
                   >
-                    <span className="flex items-center gap-2">
-                      <input type="radio" value={type} {...register("deliveryType")} />
+                    <span className="flex items-center gap-3 font-medium">
+                      <input type="radio" value={type} {...register("deliveryType")} className="h-5 w-5 accent-ink" />
                       {type === "agence" ? t("deliveryAgency") : t("deliveryHome")}
                     </span>
-                    {price !== null && (
-                      <span className="text-espresso/70">{isFree ? t("free") : formatPrice(price)}</span>
-                    )}
+                    {price !== null && (isFree ? <span className="font-semibold">{t("free")}</span> : <Price value={price} className="font-semibold" />)}
                   </label>
                 );
               })}
             </div>
-            {isFree && (
-              <p className="text-xs text-gold-dark font-medium mt-2">
-                {t("freeShippingApplied", { threshold: formatPrice(freeShippingThreshold) })}
-              </p>
-            )}
-            {!isFree && freeShippingThreshold > 0 && (
-              <p className="text-xs text-espresso/50 mt-2">
-                {t("freeShippingHint", {
-                  threshold: formatPrice(freeShippingThreshold),
-                  remaining: formatPrice(freeShippingThreshold - subtotal),
-                })}
-              </p>
-            )}
-          </div>
+            {deliveryType === "agence" && <p className="mt-3 text-ink-soft">{t("agenceHint")}</p>}
+          </fieldset>
 
-          {deliveryType === "agence" ? (
-            <p className="text-sm text-espresso/60 bg-white border border-gold/20 rounded-md px-3 py-2">{t("agenceHint")}</p>
-          ) : (
-            <div>
-              <label className="text-sm font-medium text-espresso">{t("address")}</label>
-              <textarea {...register("address")} rows={2} className={input} placeholder={t("addressPlaceholder")} />
-              {errors.address && <p className="text-xs text-red-600 mt-1">{errors.address.message}</p>}
-            </div>
+          {deliveryType !== "agence" && (
+            <Field id="adresse" label={t("address")} error={errors.address?.message} className="sm:col-span-2">
+              {(f) => <textarea {...f} {...register("address")} rows={2} autoComplete="street-address" placeholder={t("addressPlaceholder")} />}
+            </Field>
           )}
+          <Field id="note" label={t("note")} className="sm:col-span-2">
+            {(f) => <textarea {...f} {...register("note")} rows={2} placeholder={t("notePlaceholder")} />}
+          </Field>
 
-          <div>
-            <label className="text-sm font-medium text-espresso">{t("note")}</label>
-            <textarea {...register("note")} rows={2} className={input} placeholder={t("notePlaceholder")} />
+          <div className="sm:col-span-2">
+            {submitError && <p role="alert" className="mb-4 rounded-2xl bg-[#FCE4E0] px-4 py-3 font-medium text-[#8A100B]">{submitError}</p>}
+            <button type="submit" disabled={submitting} className="btn-ink w-full text-lg">
+              {submitting ? t("sending") : t("confirm")}
+            </button>
+            <p className="mt-3 text-center text-ink-soft">{t("cod")}</p>
           </div>
-
-          <div className="text-sm bg-white border border-gold/20 rounded-md px-3 py-2 text-espresso/70">{t("cod")}</div>
-
-          {submitError && (
-            <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">{submitError}</p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-60"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {t("confirm")}
-          </button>
         </form>
-      </div>
 
-      <aside className="bg-white border border-gold/20 rounded-xl p-6 h-fit lg:sticky lg:top-24">
-        <h2 className="font-serif text-xl text-espresso mb-4">{t("summary")}</h2>
-        <div className="space-y-4">
-          {lines.map((line) => (
-            <div key={`${line.productId}:${line.variantSku}`} className="flex items-center gap-3">
-              <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-gold/5 shrink-0">
-                {line.image ? (
-                  <Image src={line.image} alt={line.name} fill sizes="64px" className="object-cover" />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center text-gold/40">
-                    <BeeIcon className="w-6 h-6" />
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm text-espresso/80 truncate">{line.name}</div>
-                {line.variantLabel && <div className="text-xs text-espresso/50">{line.variantLabel}</div>}
-                {isDirect ? (
-                  <div className="flex items-center gap-2 mt-1 text-sm">
-                    <button
-                      type="button"
-                      onClick={() => setDirectQuantity(line.quantity - 1)}
-                      disabled={line.quantity <= 1}
-                      aria-label="-"
-                      className="w-6 h-6 border border-gold/30 rounded text-xs disabled:opacity-30"
-                    >
-                      −
-                    </button>
-                    <span>{line.quantity}</span>
-                    <button
-                      type="button"
-                      onClick={() => setDirectQuantity(line.quantity + 1)}
-                      disabled={line.quantity >= line.stock}
-                      aria-label="+"
-                      className="w-6 h-6 border border-gold/30 rounded text-xs disabled:opacity-30"
-                    >
-                      +
-                    </button>
-                  </div>
-                ) : (
-                  <div className="text-xs text-espresso/50">× {line.quantity}</div>
-                )}
-              </div>
-              <div className="text-sm text-espresso/80 whitespace-nowrap">{formatPrice(line.unitPrice * line.quantity)}</div>
+        <aside className="order-first rounded-tile bg-honey p-6 sm:p-8 lg:sticky lg:top-24 lg:order-none">
+          <h2 className="text-xl font-semibold">{t("summary")}</h2>
+          <ul className="mt-5 grid gap-4">
+            {lines.map((line) => (
+              <li key={`${line.productId}:${line.variantSku}`} className="flex items-center gap-4">
+                <LineImage line={line} size={68} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold leading-tight">{label.name(line)}</p>
+                  <p>
+                    {label.size(line)}
+                    {!isDirect && ` × ${line.quantity}`}
+                  </p>
+                  {isDirect && <div className="mt-2"><Stepper value={line.quantity} max={line.stock} onChange={setDirectQuantity} /></div>}
+                </div>
+                <Price value={line.unitPrice * line.quantity} className="font-semibold" />
+              </li>
+            ))}
+          </ul>
+          {!isDirect && <Link href="/panier" className="link mt-4 inline-block">{t("editCart")}</Link>}
+          <dl className="mt-5 grid gap-2 border-t-2 border-ink pt-5">
+            <div className="flex justify-between"><dt>{t("subtotal")}</dt><dd><Price value={subtotal} /></dd></div>
+            <div className="flex justify-between gap-4">
+              <dt>{t("shipping")}</dt>
+              <dd className="text-end">{selectedWilaya ? (shippingFee === 0 ? t("free") : <Price value={shippingFee} />) : t("chooseWilayaFirst")}</dd>
             </div>
-          ))}
-        </div>
-        {!isDirect && (
-          <Link href="/panier" className="inline-block text-xs text-espresso/60 underline mt-3 hover:text-gold-dark">
-            {t("editCart")}
-          </Link>
-        )}
-        <div className="space-y-2 text-sm border-t border-gold/10 pt-4 mt-4">
-          <div className="flex justify-between text-espresso/70">
-            <span>{t("subtotal")}</span>
-            <span>{formatPrice(subtotal)}</span>
-          </div>
-          <div className="flex justify-between text-espresso/70">
-            <span>{t("shipping")}</span>
-            <span>{selectedWilaya ? (shippingFee === 0 ? t("free") : formatPrice(shippingFee)) : "—"}</span>
-          </div>
-          <div className="flex justify-between font-medium text-espresso text-base border-t border-gold/10 pt-3 mt-2">
-            <span>{t("total")}</span>
-            <span>{formatPrice(total)}</span>
-          </div>
-        </div>
-      </aside>
-    </div>
+            <div className="mt-2 flex items-end justify-between">
+              <dt className="text-lg font-semibold">{t("total")}</dt>
+              <dd aria-live="polite"><Price value={total} className="display text-5xl" /></dd>
+            </div>
+          </dl>
+          {!isFree && freeShippingThreshold > 0 && (
+            <p className="mt-4 leading-snug">
+              {t.rich("freeShippingHint", {
+                threshold: () => <Price value={freeShippingThreshold} className="font-semibold" />,
+                remaining: () => <Price value={freeShippingThreshold - subtotal} className="font-semibold" />,
+              })}
+            </p>
+          )}
+        </aside>
+      </div>
+    </>
   );
 }

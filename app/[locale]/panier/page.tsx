@@ -1,117 +1,86 @@
 "use client";
 
-import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { Trash2 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { useCart } from "@/context/CartContext";
+import { JarIcon } from "@/components/JarIcon";
+import { LineImage, Stepper, useLineName } from "@/components/LineParts";
+import { PageTop } from "@/components/PageTop";
+import { Price } from "@/components/Price";
 import { useStore } from "@/components/StoreProvider";
-import { formatPrice } from "@/lib/utils";
-import { BeeIcon } from "@/components/Hex";
 
 export default function PanierPage() {
   const t = useTranslations("Cart");
   const { lines, hydrated, removeLine, updateQuantity } = useCart();
   const { freeShippingThreshold } = useStore();
+  const label = useLineName();
   const total = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
   const remaining = freeShippingThreshold - total;
 
-  if (!hydrated) {
-    return <div className="max-w-4xl mx-auto px-4 py-24 text-center text-espresso/60">…</div>;
-  }
+  if (!hydrated) return <PageTop title={t("title")} small fill><p>{t("loading")}</p></PageTop>;
 
   if (lines.length === 0) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-24 text-center">
-        <BeeIcon className="w-10 h-10 text-gold/40 mx-auto mb-4" />
-        <h1 className="font-serif text-2xl text-espresso mb-3">{t("empty")}</h1>
-        <p className="text-espresso/60 mb-6">{t("emptyDesc")}</p>
-        <Link href="/boutique" className="btn-primary inline-block">
+      <PageTop title={t("empty")} fill>
+        <p>{t("emptyDesc")}</p>
+        <Link href="/boutique" className="btn-ink mt-7">
           {t("viewShop")}
         </Link>
-      </div>
+      </PageTop>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-14">
-      <h1 className="font-serif text-3xl text-espresso mb-8">{t("title")}</h1>
-
-      <div className="space-y-4">
-        {lines.map((line) => (
-          <div
-            key={`${line.productId}:${line.variantSku}`}
-            className="flex items-center gap-4 bg-white border border-gold/10 rounded-xl p-4"
-          >
-            <div className="relative w-20 h-20 rounded-lg overflow-hidden bg-gold/5 shrink-0">
-              {line.image ? (
-                <Image src={line.image} alt={line.name} fill sizes="80px" className="object-cover" />
-              ) : (
-                <div className="absolute inset-0 flex items-center justify-center text-gold/40">
-                  <BeeIcon className="w-6 h-6" />
+    <>
+      <PageTop title={t("title")} small />
+      <div className="mx-auto grid max-w-[1440px] items-start gap-10 px-5 pb-24 lg:grid-cols-[1.6fr_1fr] lg:gap-24 lg:px-12 lg:pb-36">
+        <ul className="divide-y-2 divide-ink/15">
+          {lines.map((line) => (
+            <li key={`${line.productId}:${line.variantSku}`} className="flex gap-4 py-5 first:pt-0 sm:gap-6">
+              <LineImage line={line} size={104} />
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <Link href={`/produit/${line.slug}`} className="text-xl font-semibold leading-tight hover:underline">
+                      {label.name(line)}
+                    </Link>
+                    {line.variantLabel && <p className="text-ink-soft">{label.size(line)}</p>}
+                  </div>
+                  <Price value={line.unitPrice * line.quantity} className="text-lg font-semibold" />
                 </div>
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <Link href={`/produit/${line.slug}`} className="font-serif text-espresso hover:text-gold-dark">
-                {line.name}
-              </Link>
-              {line.variantLabel && <div className="text-xs text-espresso/50">{line.variantLabel}</div>}
-              <div className="flex items-center gap-2 mt-2">
-                <button
-                  onClick={() => updateQuantity(line.productId, line.variantSku, line.quantity - 1)}
-                  disabled={line.quantity <= 1}
-                  aria-label="-"
-                  className="w-6 h-6 border border-gold/30 rounded text-xs disabled:opacity-30"
-                >
-                  −
-                </button>
-                <span className="text-sm w-6 text-center">{line.quantity}</span>
-                <button
-                  onClick={() => updateQuantity(line.productId, line.variantSku, line.quantity + 1)}
-                  disabled={line.quantity >= line.stock}
-                  aria-label="+"
-                  className="w-6 h-6 border border-gold/30 rounded text-xs disabled:opacity-30"
-                >
-                  +
-                </button>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <Stepper value={line.quantity} max={line.stock} onChange={(n) => updateQuantity(line.productId, line.variantSku, n)} />
+                  <button type="button" onClick={() => removeLine(line.productId, line.variantSku)} className="link min-h-[44px]" aria-label={t("removeNamed", { name: label.name(line) })}>
+                    {t("remove")}
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="text-end font-medium text-gold-dark whitespace-nowrap">
-              {formatPrice(line.unitPrice * line.quantity)}
-            </div>
-            <button
-              onClick={() => removeLine(line.productId, line.variantSku)}
-              aria-label={t("remove")}
-              className="text-espresso/40 hover:text-red-600"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+            </li>
+          ))}
+        </ul>
 
-      <div className="mt-8 border-t border-gold/10 pt-6 space-y-4">
-        <div className="flex justify-between items-center">
-          <span className="font-medium text-espresso">{t("totalEstimate")}</span>
-          <span className="font-serif text-xl text-gold-dark">{formatPrice(total)}</span>
-        </div>
-        {freeShippingThreshold > 0 && (
-          <p className="text-sm text-espresso/60">
-            {remaining > 0
-              ? t("freeShippingHint", { remaining: formatPrice(remaining) })
-              : t("freeShippingReached")}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-3 justify-end">
-          <Link href="/boutique" className="btn-outline">
-            {t("continueShopping")}
-          </Link>
-          <Link href="/commander" className="btn-primary">
+        <aside className="rounded-tile bg-honey p-6 sm:p-8 lg:sticky lg:top-24">
+          <div className="flex items-end justify-between gap-4">
+            <span className="text-lg font-semibold">{t("total")}</span>
+            <Price value={total} className="display text-5xl" />
+          </div>
+          <p className="mt-1">{t("withoutDelivery")}</p>
+          {freeShippingThreshold > 0 && (
+            <div className="mt-6 flex items-center gap-4">
+              <JarIcon level={total / freeShippingThreshold} className="h-16 w-16 shrink-0" />
+              <p className="leading-snug">
+                {remaining > 0 ? t.rich("freeShippingHint", { price: () => <Price value={remaining} className="font-semibold" /> }) : t("freeShippingReached")}
+              </p>
+            </div>
+          )}
+          <Link href="/commander" className="btn-ink mt-7 w-full">
             {t("checkout")}
           </Link>
-        </div>
+          <Link href="/boutique" className="link mt-4 block text-center">
+            {t("continueShopping")}
+          </Link>
+        </aside>
       </div>
-    </div>
+    </>
   );
 }

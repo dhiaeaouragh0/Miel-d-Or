@@ -1,93 +1,90 @@
+import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/routing";
-import { Hero } from "@/components/Hero";
-import { TrustStrip } from "@/components/TrustStrip";
-import { ProductCard } from "@/components/ProductCard";
-import { getProducts } from "@/lib/api";
-import { BeeIcon } from "@/components/Hex";
+import { DeliveryPrice } from "@/components/DeliveryPrice";
+import { Drip } from "@/components/Drip";
+import { Hero, type HeroSlide } from "@/components/Hero";
+import { HoneyScale } from "@/components/HoneyScale";
+import { Price } from "@/components/Price";
+import { ProductGrid } from "@/components/ProductCard";
+import { Questions } from "@/components/Questions";
+import { getProducts, getStoreInfo, getWilayas } from "@/lib/api";
+import { SCALE, honeyOf, productName } from "@/lib/honeys";
+import { FREE_SHIPPING_THRESHOLD, isInStock, minPrice } from "@/lib/utils";
+import { alternates } from "@/lib/seo";
 
-async function FeaturedProducts() {
-  const t = await getTranslations("Home");
-  try {
-    // Featured products first (ticked in webdz), completed with the newest ones.
-    const [featured, newest] = await Promise.all([
-      getProducts({ featured: true, limit: 8 }),
-      getProducts({ limit: 8 }),
-    ]);
-    const seen = new Set(featured.products.map((p) => p._id));
-    const products = [...featured.products, ...newest.products.filter((p) => !seen.has(p._id))].slice(0, 8);
-    if (products.length === 0) {
-      return <p className="text-center text-espresso/60 py-12">{t("noProducts")}</p>;
-    }
-    return (
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {products.map((p) => (
-          <ProductCard key={p._id} product={p} />
-        ))}
-      </div>
-    );
-  } catch {
-    return <p className="text-center text-espresso/60 py-12">{t("loadError")}</p>;
-  }
-}
-
-// Served from cache, refreshed in the background at most once a minute (ISR).
+// Served from cache; new products and prices show up within a minute.
 export const revalidate = 60;
+
+export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
+  const t = await getTranslations({ locale, namespace: "Meta" });
+  return { title: { absolute: t("homeTitle") }, description: t("homeDescription"), alternates: alternates(locale, "") };
+}
 
 export default async function HomePage({ params: { locale } }: { params: { locale: string } }) {
   setRequestLocale(locale);
   const t = await getTranslations("Home");
+  // No catch: when a read fails, Next.js keeps showing the last good page.
+  const [{ products }, wilayas, info] = await Promise.all([getProducts({ limit: 24 }), getWilayas(), getStoreInfo()]);
+  const threshold = info.freeShippingThreshold ?? FREE_SHIPPING_THRESHOLD;
+
+  // One slide per honey of the scale that is really in the shop.
+  const slides: HeroSlide[] = SCALE.flatMap((key) => {
+    const p = products.find((x) => honeyOf(x)?.key === key && isInStock(x));
+    return p ? [{ key, slug: p.slug, name: productName(p, locale), price: minPrice(p) }] : [];
+  });
+  // The hero opens on the jujube honey, the best known one, then goes on from there.
+  const first = slides.findIndex((s) => s.key === "jujubier");
+  const hero = first > 0 ? [...slides.slice(first), ...slides.slice(0, first)] : slides;
 
   return (
     <>
-      <Hero />
-      <TrustStrip />
+      {hero.length > 0 ? (
+        <Hero slides={hero} />
+      ) : (
+        <div className="bg-honey px-5 pb-16 pt-[140px] lg:px-12">
+          <h1 className="display mx-auto max-w-[1344px] text-6xl lg:text-8xl">{t("title")}</h1>
+        </div>
+      )}
 
-      <section className="max-w-7xl mx-auto px-4 py-20">
-        <div className="text-center mb-12">
-          <div className="eyebrow">{t("eyebrow")}</div>
-          <div className="flex items-center justify-center gap-3 my-3">
-            <span className="h-px w-10 bg-gold/40" />
-            <BeeIcon className="w-4 h-4 text-gold" />
-            <span className="h-px w-10 bg-gold/40" />
-          </div>
-          <h2 className="font-serif text-3xl sm:text-4xl text-espresso">{t("title")}</h2>
+      <section id="miels" className="mx-auto max-w-[1440px] px-3 pb-20 pt-32 sm:px-5 lg:px-12 lg:pb-32 lg:pt-48">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-3 px-2 lg:mb-12 lg:px-0" data-bee="-0.1">
+          <h2 className="display text-[2.9rem] sm:text-7xl lg:text-8xl">{t("title")}</h2>
+          <Link href="/boutique" className="link text-lg">{t("viewAll")}</Link>
         </div>
-        <FeaturedProducts />
-        <div className="text-center mt-12">
-          <Link href="/boutique" className="btn-outline inline-block">
-            {t("viewAll")}
-          </Link>
-        </div>
+        {products.length === 0 ? (
+          <p className="px-2 py-10 text-lg">{t("noProducts")}</p>
+        ) : (
+          <ProductGrid products={products.slice(0, 9)} />
+        )}
       </section>
 
-      <section className="bg-espresso text-cream">
-        <div className="max-w-5xl mx-auto px-4 py-16 text-center">
-          <div className="eyebrow text-gold-light">{t("testimonialsEyebrow")}</div>
-          <h2 className="font-serif text-3xl mt-3 mb-10">{t("testimonialsTitle")}</h2>
-          <div className="grid sm:grid-cols-3 gap-8 text-left">
-            {[
-              {
-                name: "Amel, Alger",
-                text: "Un miel délicieux et authentique, on sent la qualité dès la première cuillère.",
-              },
-              {
-                name: "Yacine, Oran",
-                text: "Livraison rapide et service client au top. Je recommande vivement.",
-              },
-              {
-                name: "Sarah, Constantine",
-                text: "Enfin un miel naturel sans additifs, ma famille en raffole.",
-              },
-            ].map((tItem) => (
-              <div key={tItem.name} className="bg-white/5 rounded-xl p-6">
-                <p className="text-cream/80 text-sm leading-relaxed">&laquo; {tItem.text} &raquo;</p>
-                <div className="mt-4 text-gold-light text-sm font-medium">{tItem.name}</div>
+      {slides.length > 1 && <HoneyScale items={slides} />}
+
+      {wilayas.length > 0 && (
+        <section>
+          <div className="overflow-hidden bg-honey">
+            <div className="mx-auto grid max-w-[1440px] items-center gap-x-12 px-5 pt-20 lg:grid-cols-[1.35fr_1fr] lg:px-12 lg:pt-28">
+              <div className="pb-10 lg:pb-20">
+                <h2 className="display text-[2.9rem] sm:text-7xl lg:max-w-[13ch] lg:text-8xl" data-bee="-0.1">{t("deliveryTitle")}</h2>
+                <div className="mt-10">
+                  <DeliveryPrice wilayas={wilayas.map((w) => ({ n: w.numero, name: w.nom, home: w.prixDomicile, office: w.prixAgence }))} />
+                </div>
+                <p className="mt-10 max-w-[48ch] text-lg leading-relaxed">
+                  {t("deliveryText", { count: wilayas.length })}{" "}
+                  {threshold > 0 && t.rich("deliveryFree", { price: () => <Price value={threshold} className="font-semibold" /> })}
+                </p>
+                <Link href="/livraison" className="link mt-5 inline-block text-lg">{t("deliveryLink")}</Link>
               </div>
-            ))}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/miels/v1/cuillere.webp" alt="" width={700} height={1253} loading="lazy" className="mx-auto h-[340px] w-auto self-end rtl:-scale-x-100 lg:h-[640px]" />
+            </div>
           </div>
-        </div>
-      </section>
+          <Drip colour="#F9BE3B" />
+        </section>
+      )}
+
+      <Questions />
     </>
   );
 }

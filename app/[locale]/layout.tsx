@@ -1,34 +1,37 @@
-import type { Metadata } from "next";
-import { Playfair_Display, Inter, Cairo } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
-import { getMessages, setRequestLocale } from "next-intl/server";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import "../globals.css";
+import { Bee } from "@/components/Bee";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { AnnouncementBar } from "@/components/AnnouncementBar";
 import { Pixels } from "@/components/Pixels";
 import { StoreProvider, type StoreSettings } from "@/components/StoreProvider";
 import { CartProvider } from "@/context/CartContext";
 import { routing, localeDirection, type Locale } from "@/i18n/routing";
 import { getCategories, getStoreInfo } from "@/lib/api";
 import { getContacts } from "@/lib/contacts";
+import { SITE_URL } from "@/lib/seo";
 import { FREE_SHIPPING_THRESHOLD } from "@/lib/utils";
 
-const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair", display: "swap" });
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-// Arabic-friendly font, used only when locale === "ar"
-const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap", preload: false });
+export const viewport: Viewport = { themeColor: "#F9BE3B" };
 
-export const metadata: Metadata = {
-  metadataBase: new URL("https://miel.dhiae.space"),
-  title: {
-    default: "Miel d'Or — Naturellement bon",
-    template: "%s | Miel d'Or",
-  },
-  description:
-    "Miel 100% naturel et artisanal, récolté avec soin en Algérie. Livraison rapide, paiement à la livraison.",
-};
+export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
+  const t = await getTranslations({ locale, namespace: "Meta" });
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: { default: t("homeTitle"), template: "%s | Miel d'Or" },
+    description: t("homeDescription"),
+    openGraph: {
+      type: "website",
+      siteName: "Miel d'Or",
+      locale: locale === "ar" ? "ar_DZ" : "fr_DZ",
+      images: [{ url: "/miels/v1/partage.jpg", width: 1200, height: 630, alt: t("shareAlt") }],
+    },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
 // Both locales are pre-rendered; pages are then served from cache (ISR).
 export function generateStaticParams() {
@@ -58,25 +61,28 @@ export default async function LocaleLayout({
   if (!routing.locales.includes(locale as Locale)) notFound();
   setRequestLocale(locale);
 
-  const [messages, store] = await Promise.all([getMessages(), loadStoreSettings()]);
-  const dir = localeDirection[locale as Locale];
-  const isArabic = locale === "ar";
+  const [messages, store, t] = await Promise.all([getMessages(), loadStoreSettings(), getTranslations("Nav")]);
+  const fonts = locale === "ar" ? ["lalezar-arabic", "readex-pro-arabic", "lalezar-latin"] : ["lalezar-latin", "readex-pro-latin"];
 
   return (
-    <html lang={locale} dir={dir}>
-      <body
-        className={`${playfair.variable} ${inter.variable} ${cairo.variable} ${
-          isArabic ? "font-arabic" : "font-sans"
-        } antialiased`}
-      >
+    <html lang={locale} dir={localeDirection[locale as Locale]}>
+      <head>
+        {fonts.map((f) => (
+          <link key={f} rel="preload" as="font" type="font/woff2" href={`/fonts/${f}.woff2`} crossOrigin="anonymous" />
+        ))}
+      </head>
+      <body>
+        <a href="#contenu" className="fixed start-4 top-3 z-[70] -translate-y-24 rounded-full bg-ink px-5 py-3 font-semibold text-milk focus:translate-y-0">
+          {t("skip")}
+        </a>
         <NextIntlClientProvider messages={messages}>
           <StoreProvider value={store}>
             <CartProvider>
               <Pixels />
-              <AnnouncementBar />
               <Header />
-              <main>{children}</main>
+              <main id="contenu">{children}</main>
               <Footer />
+              <Bee />
             </CartProvider>
           </StoreProvider>
         </NextIntlClientProvider>

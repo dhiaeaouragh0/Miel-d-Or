@@ -1,28 +1,16 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
-import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
-import { HexBadge } from "@/components/Hex";
 import { ContactForm } from "@/components/ContactForm";
+import { PageTop } from "@/components/PageTop";
 import { SocialIcon } from "@/components/SocialIcon";
 import { getContacts } from "@/lib/contacts";
+import { alternates } from "@/lib/seo";
 
 export const revalidate = 300;
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("Contact");
-  return { title: t("title") };
-}
-
-function Row({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-4">
-      <HexBadge size={48}>{icon}</HexBadge>
-      <div className="min-w-0">
-        <div className="text-sm text-espresso/50">{label}</div>
-        <div className="font-medium text-espresso break-words">{children}</div>
-      </div>
-    </div>
-  );
+export async function generateMetadata({ params: { locale } }: { params: { locale: string } }): Promise<Metadata> {
+  const t = await getTranslations({ locale, namespace: "Contact" });
+  return { title: t("metaTitle"), description: t("subtitle"), alternates: alternates(locale, "/contact") };
 }
 
 export default async function ContactPage({ params: { locale } }: { params: { locale: string } }) {
@@ -31,53 +19,39 @@ export default async function ContactPage({ params: { locale } }: { params: { lo
   const contacts = await getContacts();
 
   return (
-    <section className="max-w-5xl mx-auto px-4 py-14 grid lg:grid-cols-2 gap-12">
-      <div>
-        <div className="eyebrow">{t("eyebrow")}</div>
-        <h1 className="font-serif text-3xl sm:text-4xl text-espresso mt-2 mb-6">{t("title")}</h1>
-        <p className="text-espresso/70 mb-8">{t("subtitle")}</p>
-        <div className="space-y-5">
+    <>
+      <PageTop title={t("title")}>{t("subtitle")}</PageTop>
+      <div className="mx-auto grid max-w-[1440px] gap-14 px-5 pb-24 pt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-20 lg:px-12 lg:pb-36">
+        <div>
           {contacts.phone && (
-            <Row icon={<Phone className="w-5 h-5" />} label={t("phone")}>
-              <a href={contacts.phone.href} dir="ltr" className="hover:text-gold-dark">{contacts.phone.display}</a>
-            </Row>
+            <a href={contacts.phone.href} className="display block text-[2.6rem] hover:underline sm:text-6xl lg:text-7xl">
+              <bdi dir="ltr">{contacts.phone.display}</bdi>
+            </a>
           )}
-          {contacts.whatsapp && (
-            <Row icon={<MessageCircle className="w-5 h-5" />} label="WhatsApp">
-              <a href={contacts.whatsapp.href} target="_blank" rel="noopener noreferrer" dir="ltr" className="hover:text-gold-dark">
-                {contacts.whatsapp.display}
+          <div className="mt-7 grid gap-4 text-xl">
+            {contacts.whatsapp && (
+              <a href={contacts.whatsapp.href} target="_blank" rel="noopener noreferrer" className="link justify-self-start">
+                WhatsApp <bdi dir="ltr">{contacts.whatsapp.display}</bdi>
               </a>
-            </Row>
-          )}
-          {contacts.email && (
-            <Row icon={<Mail className="w-5 h-5" />} label={t("email")}>
-              <a href={`mailto:${contacts.email}`} className="hover:text-gold-dark">{contacts.email}</a>
-            </Row>
-          )}
-          {contacts.address && (
-            <Row icon={<MapPin className="w-5 h-5" />} label={t("address")}>
-              {contacts.address}
-            </Row>
+            )}
+            {contacts.email && <a href={`mailto:${contacts.email}`} className="link justify-self-start break-all">{contacts.email}</a>}
+            {contacts.address && <address className="not-italic">{contacts.address}</address>}
+          </div>
+          {contacts.socials.length > 0 && (
+            <div className="mt-8 flex flex-wrap gap-3">
+              {contacts.socials.map((s) => (
+                <a key={s.key} href={s.url} target="_blank" rel="noopener noreferrer" className="btn-line">
+                  <SocialIcon name={s.key} className="h-5 w-5" /> <bdi>{s.handle}</bdi>
+                </a>
+              ))}
+            </div>
           )}
         </div>
-        {contacts.socials.length > 0 && (
-          <div className="flex flex-wrap gap-3 mt-8">
-            {contacts.socials.map((s) => (
-              <a
-                key={s.key}
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 border border-gold/30 rounded-full px-4 py-2 text-sm text-espresso hover:border-gold hover:text-gold-dark"
-              >
-                <SocialIcon name={s.key} className="w-4 h-4" /> {s.handle}
-              </a>
-            ))}
-          </div>
-        )}
+        <div>
+          <h2 className="mb-6 text-2xl font-semibold">{t("formTitle")}</h2>
+          <ContactForm />
+        </div>
       </div>
-
-      <ContactForm />
-    </section>
+    </>
   );
 }

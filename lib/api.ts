@@ -8,7 +8,13 @@ import type {
   StoreInfo,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "https://saas.dhiae.space";
+const PUBLIC_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "https://saas.dhiae.space";
+/**
+ * The site and the SaaS run on the same machine. On the server the pages read it
+ * directly (API_INTERNAL_URL), so they keep working when the internet address changes.
+ */
+const onServer = typeof window === "undefined";
+const API_BASE = (onServer && process.env.API_INTERNAL_URL) || PUBLIC_BASE;
 /** Slug of this storefront's store inside the multi-tenant SaaS backend. */
 export const STORE = process.env.NEXT_PUBLIC_STORE_SLUG || "miel-dor";
 
@@ -26,6 +32,7 @@ async function request<T>(path: string, init?: RequestInit & { revalidate?: numb
     ...rest,
     headers: { "Content-Type": "application/json", ...(rest.headers ?? {}) },
     ...(revalidate !== undefined ? { next: { revalidate } } : {}),
+    ...(onServer ? { signal: AbortSignal.timeout(8000) } : {}),
   });
 
   let body: unknown;

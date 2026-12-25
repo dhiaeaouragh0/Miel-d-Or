@@ -1,123 +1,95 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ShoppingBag, Menu, X, ChevronDown } from "lucide-react";
-import { Link } from "@/i18n/routing";
-import { HexBadge, BeeIcon } from "./Hex";
+import { Link, usePathname } from "@/i18n/routing";
 import { useCart } from "@/context/CartContext";
+import { JarIcon } from "./JarIcon";
 import { LocaleSwitcher } from "./LocaleSwitcher";
-import { useStore } from "./StoreProvider";
 
 export function Header() {
   const t = useTranslations("Nav");
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const { lines, hydrated } = useCart();
-  const count = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const count = hydrated ? lines.reduce((sum, l) => sum + l.quantity, 0) : 0;
+  const [solid, setSolid] = useState(false);
+  const menu = useRef<HTMLDialogElement>(null);
 
-  const { categories } = useStore();
+  // White behind the menu once the coloured top of the page has gone by.
+  useEffect(() => {
+    const on = () => setSolid(window.scrollY > 24);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  useEffect(() => menu.current?.close(), [pathname]);
 
-  // "Nos Miels" lists the store's categories (managed in webdz).
-  const nav: { label: string; href: string; children?: { label: string; href: string }[] }[] = [
-    { label: t("home"), href: "/" },
+  const nav = [
     { label: t("shop"), href: "/boutique" },
-    ...(categories.length > 0
-      ? [
-          {
-            label: t("honeys"),
-            href: "/boutique",
-            children: categories.map((c) => ({ label: c.name, href: `/boutique?categorie=${encodeURIComponent(c.slug)}` })),
-          },
-        ]
-      : []),
-    { label: t("about"), href: "/a-propos" },
+    { label: t("delivery"), href: "/livraison" },
     { label: t("blog"), href: "/blog" },
+    { label: t("about"), href: "/a-propos" },
     { label: t("contact"), href: "/contact" },
   ];
 
   return (
-    <header className="bg-cream/95 backdrop-blur sticky top-0 z-40 border-b border-gold/10">
-      <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 focus-ring">
-          <HexBadge size={48}>
-            <BeeIcon className="w-6 h-6" />
-          </HexBadge>
-          <div className="leading-tight">
-            <div className="font-serif text-xl tracking-wide text-espresso">MIEL D&apos;OR</div>
-            <div className="text-[11px] text-gold-dark tracking-wide">Naturellement bon</div>
-          </div>
+    <header data-solid={solid || undefined} className={`sticky top-0 z-40 -mb-[72px] h-[72px] transition-colors duration-200 ${solid ? "bg-white shadow-[0_1px_0_rgb(43_21_5/0.12)]" : ""}`}>
+      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-2 px-5 lg:px-12">
+        <Link href="/" className="whitespace-nowrap font-display text-[2rem] leading-none" lang="fr">
+          Miel d&apos;Or
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-8 font-medium text-sm">
-          {nav.map((item) => (
-            <div key={item.label} className="relative group">
-              <Link
-                href={item.href}
-                className="flex items-center gap-1 text-espresso hover:text-gold-dark transition-colors focus-ring"
-              >
-                {item.label}
-                {item.children && <ChevronDown className="w-3.5 h-3.5" />}
-              </Link>
-              {item.children && (
-                <div className="absolute start-0 top-full pt-2 hidden group-hover:block">
-                  <div className="bg-white shadow-lg rounded-md py-2 min-w-[180px] border border-gold/10">
-                    {item.children.map((c) => (
-                      <Link
-                        key={c.href}
-                        href={c.href}
-                        className="block px-4 py-2 text-sm hover:bg-cream"
-                      >
-                        {c.label}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+        <nav aria-label={t("menu")} className="hidden items-center gap-1 lg:flex">
+          {nav.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={pathname.startsWith(n.href) ? "page" : undefined}
+              className="rounded-full px-4 py-2.5 text-base font-medium hover:bg-ink/10 aria-[current=page]:bg-ink aria-[current=page]:text-milk"
+            >
+              {n.label}
+            </Link>
           ))}
         </nav>
 
-        <div className="flex items-center gap-4 text-espresso">
+        <div className="flex items-center gap-1">
           <LocaleSwitcher />
-          <Link href="/panier" aria-label={t("cart")} className="relative hover:text-gold-dark focus-ring">
-            <ShoppingBag className="w-5 h-5" />
-            {hydrated && count > 0 && (
-              <span className="absolute -top-2 -end-2 bg-gold text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center">
-                {count}
-              </span>
+          <Link
+            id="cart-jar"
+            href="/panier"
+            aria-label={count > 0 ? t("cartCount", { count }) : t("cart")}
+            className="relative grid h-12 w-12 place-items-center rounded-full hover:bg-ink/10"
+          >
+            <JarIcon level={count === 0 ? 0 : Math.min(1, 0.3 + count * 0.12)} className="h-8 w-8" />
+            {count > 0 && (
+              <span className="badge absolute end-0 top-0 grid h-[22px] min-w-[22px] place-items-center rounded-full bg-ink px-1 text-xs font-semibold text-milk">{count}</span>
             )}
           </Link>
-          <button
-            className="lg:hidden focus-ring"
-            aria-label={t("menu")}
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          <button type="button" className="grid h-12 w-12 place-items-center rounded-full hover:bg-ink/10 lg:hidden" aria-label={t("menu")} onClick={() => menu.current?.showModal()}>
+            <svg viewBox="0 0 28 28" width="28" height="28" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 10h20M4 18h20" />
+            </svg>
           </button>
         </div>
       </div>
 
-      {open && (
-        <div className="lg:hidden border-t border-gold/10 px-4 py-4 space-y-3">
-          {nav.map((item) => (
-            <div key={item.label}>
-              <Link href={item.href} className="block py-1 text-espresso" onClick={() => setOpen(false)}>
-                {item.label}
-              </Link>
-              {item.children?.map((c) => (
-                <Link
-                  key={c.href}
-                  href={c.href}
-                  className="block py-1 ps-4 text-sm text-espresso/70"
-                  onClick={() => setOpen(false)}
-                >
-                  {c.label}
-                </Link>
-              ))}
-            </div>
-          ))}
+      <dialog ref={menu} className="menu bg-honey text-ink">
+        <div className="flex h-[72px] items-center justify-between px-5">
+          <span className="font-display text-[2rem] leading-none" lang="fr">Miel d&apos;Or</span>
+          <button type="button" className="grid h-12 w-12 place-items-center rounded-full hover:bg-ink/10" aria-label={t("close")} onClick={() => menu.current?.close()}>
+            <svg viewBox="0 0 28 28" width="28" height="28" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l16 16M22 6L6 22" />
+            </svg>
+          </button>
         </div>
-      )}
+        <nav className="flex flex-col px-5 pt-6">
+          {[{ label: t("home"), href: "/" }, ...nav].map((n) => (
+            <Link key={n.href} href={n.href} onClick={() => menu.current?.close()} className="display py-2.5 text-[2.9rem]">
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+      </dialog>
     </header>
   );
 }

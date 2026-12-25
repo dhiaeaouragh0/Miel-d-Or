@@ -49,24 +49,36 @@ export function getDisplayImages(
   product: Pick<Product, "images" | "variants" | "optionTypes">,
   variant?: ProductVariant | null
 ): string[] {
-  if (variant?.images?.length) return variant.images;
+  if (variant?.images?.length) return variant.images.map(localImage);
 
   const first = product.optionTypes?.[0]?.name;
   if (variant && first && variant.attributes?.[first]) {
     const same = product.variants.find(
       (v) => v.sku !== variant.sku && v.attributes?.[first] === variant.attributes[first] && v.images?.length
     );
-    if (same) return same.images;
+    if (same) return same.images.map(localImage);
   }
 
   const any = product.variants?.find((v) => v.images?.length)?.images;
-  if (product.images?.length) return product.images;
-  return any ?? [];
+  return ((product.images?.length ? product.images : any) ?? []).map(localImage);
+}
+
+const SITE = "https://miel.dhiae.space";
+
+/** Pictures made for this site are saved with their full address: read them locally. */
+export function localImage(url: string): string {
+  return url.startsWith(`${SITE}/`) ? url.slice(SITE.length) : url;
+}
+
+/** True for a picture made for this site (3D jar), false for a photo sent from webdz. */
+export function isSiteImage(url: string | undefined): boolean {
+  return Boolean(url && localImage(url).startsWith("/miels/"));
 }
 
 /** First photo for cards and thumbnails. */
 export function productImage(product: Pick<Product, "images" | "variants" | "optionTypes">): string | undefined {
-  return product.images?.[0] ?? product.variants?.find((v) => v.images?.length)?.images[0];
+  const url = product.images?.[0] ?? product.variants?.find((v) => v.images?.length)?.images[0];
+  return url && localImage(url);
 }
 
 /** "Variante" text such as "500 g / Montagne", using option order. */
